@@ -270,6 +270,31 @@ test.describe( 'Classic editor Text tab', () => {
 		);
 	} );
 
+	test( 'does not leave TinyMCE selection bookmarks in the Text tab', async ( {
+		page,
+	} ) => {
+		await openClassicEditor( page );
+		const markup = [
+			'<div class="wrap">',
+			'<div class="empty" data-bg="1" />',
+			'<div class="col"><p>Builder content with a [gallery ids="1"] shortcode</p></div>',
+			'</div>',
+		].join( '\n' );
+		await page.evaluate( ( html ) => {
+			(
+				document.getElementById( 'content' ) as HTMLTextAreaElement
+			 ).value = html;
+		}, markup );
+		await page.click( '#content-tmce' );
+		await expect( page.locator( editor ) ).toBeHidden();
+		await page.click( '#content-html' );
+		await expect( codeMirror( page, editor ) ).toBeVisible();
+		const content = await textareaValue( page );
+		expect( content ).toContain( 'Builder content' );
+		expect( content ).not.toMatch( /mce_SELRES_/ );
+		expect( content ).not.toMatch( /data-mce-type="bookmark"/ );
+	} );
+
 	test( 'grows with the full-height editor', async ( { page } ) => {
 		await openClassicEditor( page );
 		await expect(

@@ -48,7 +48,13 @@ export interface WordPressPostConfig {
 export function wordpressPost(
 	config: WordPressPostConfig = {}
 ): LanguageSupport {
-	const htmlSupport = html( { autoCloseTags: config.autoCloseTags ?? true } );
+	// Page builders often emit XML-style `/>` on non-void elements. Without
+	// selfClosingTags those opens nest the rest of the document, so tag matching
+	// and highlighting look broken on otherwise valid markup (issue #123).
+	const htmlSupport = html( {
+		autoCloseTags: config.autoCloseTags ?? true,
+		selfClosingTags: true,
+	} );
 	return new LanguageSupport(
 		shortcodeLanguage.configure( {
 			wrap: parseMixed( ( node ) =>

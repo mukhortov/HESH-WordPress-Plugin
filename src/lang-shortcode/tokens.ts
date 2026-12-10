@@ -97,9 +97,17 @@ function indexAfter(
 // offset just past the shortcode that starts at `offset`, or -1 if the `[` is plain text.
 // Like the 2.5.0 CodeMirror 5 mode: quoted values may hold anything except their own
 // quote, and an unquoted `[` or `<` means the bracket never was a shortcode.
+// Tag names must start with a letter or underscore (WordPress shortcode names);
+// otherwise `[0]`, URL query keys like `a[b]=1`, and similar noise open a hole in
+// the HTML overlay and break highlighting (issue #123).
 function shortcodeEnd( input: InputStream, offset: number ): number {
 	let i = offset + ( input.peek( offset + 1 ) === Ch.Slash ? 2 : 1 );
-	if ( ! isWordChar( input, i ) || input.peek( i ) === Ch.LessThan ) {
+	const first = input.peek( i );
+	if (
+		! isWordChar( input, i ) ||
+		first === Ch.LessThan ||
+		( ! isLetter( first ) && first !== 95 )
+	) {
 		return -1;
 	}
 	const limit = offset + maxTagLength;

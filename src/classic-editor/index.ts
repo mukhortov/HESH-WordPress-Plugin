@@ -19,6 +19,10 @@ import {
 } from '../settings/store';
 import { mountSettingsMenu } from '../settings/SettingsMenu';
 import { attachTextareaFacade, type Facade } from './textarea-facade';
+import {
+	hasTinymceBookmarks,
+	stripTinymceBookmarks,
+} from './tinymce-bookmarks';
 import './index.scss';
 import '../settings/settings.scss';
 
@@ -213,7 +217,17 @@ async function start(): Promise< void > {
 
 	let facade: Facade | undefined;
 	const id = postId();
-	const doc = textarea.value;
+	// Leftover bookmarks from an earlier Visual ↔ Text switch break the markup
+	// and the highlighter if they were saved with the post (issue #123).
+	const initial = textarea.value;
+	const doc = hasTinymceBookmarks( initial )
+		? stripTinymceBookmarks( initial )
+		: initial;
+	// Only write back while the Text tab is showing: in Visual mode TinyMCE
+	// already owns the content, and overwriting the textarea would desync it.
+	if ( doc !== initial && isTextMode() ) {
+		textarea.value = doc;
+	}
 	editor = await createEditor( {
 		parent: container,
 		doc,
@@ -266,7 +280,10 @@ async function start(): Promise< void > {
 	const hadFocus = textarea.ownerDocument.activeElement === textarea;
 	const typed = textarea.value;
 	if ( typed !== doc ) {
-		view.dispatch( { changes: minimalChange( doc, typed ) } );
+		const cleaned = hasTinymceBookmarks( typed )
+			? stripTinymceBookmarks( typed )
+			: typed;
+		view.dispatch( { changes: minimalChange( doc, cleaned ) } );
 	}
 	if ( hadFocus ) {
 		const length = view.state.doc.length;
@@ -304,6 +321,8 @@ async function start(): Promise< void > {
 	// textarea: switching tabs rewrites the content, with TinyMCE's bookmark
 	// markup in between, while WordPress still counts the Text tab as open.
 	// The class's earlier values show a visit made and ended in one go too.
+	// Also drop any bookmark spans TinyMCE left behind (issue #123) and parse
+	// far enough that the rewritten page-builder HTML is highlighted again.
 	new MutationObserver( ( records ) => {
 		if (
 			isTextMode() &&
@@ -311,7 +330,15 @@ async function start(): Promise< void > {
 				/\btmce-active\b/.test( record.oldValue ?? '' )
 			)
 		) {
+			const current = view.state.doc.toString();
+			if ( hasTinymceBookmarks( current ) ) {
+				const cleaned = stripTinymceBookmarks( current );
+				view.dispatch( {
+					changes: minimalChange( current, cleaned ),
+				} );
+			}
 			editor?.clearHistory();
+			editor?.ensureParsed();
 		}
 	} ).observe( wrap, {
 		attributes: true,

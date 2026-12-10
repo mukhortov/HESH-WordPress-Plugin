@@ -229,6 +229,32 @@ describe( 'shortcode parser edge cases', () => {
 			'tok-punctuation: >',
 		] );
 	} );
+
+	it( 'does not treat digit-led brackets as shortcodes', () => {
+		expect( shortcodeNodes( '<p>Item [0] and [1]</p>' ) ).toEqual( [] );
+		expect( shortcodeNodes( '[_private][gallery]' ) ).toEqual( [
+			'OpenTag [_private]',
+			'OpenTag [gallery]',
+		] );
+	} );
+
+	it( 'keeps page-builder self-closing divs from nesting the rest of the document', () => {
+		const text = `<div class="wrap">
+  <div class="empty" data-bg="1" />
+  <div class="col"><p>Hi</p></div>
+</div>`;
+		const tree = mixedParser.parse( text );
+		// First </div> closes col under wrap. Without selfClosingTags, the empty
+		// div stays open and col nests inside it (an extra Element in the path).
+		expect( nodePath( tree, text, '</div>' ).slice( 0, 5 ) ).toEqual( [
+			'StartCloseTag',
+			'CloseTag',
+			'Element',
+			'Element',
+			'Document',
+		] );
+		expect( highlights( text ) ).not.toContain( 'tok-invalid: div' );
+	} );
 } );
 
 describe( 'incremental parsing', () => {

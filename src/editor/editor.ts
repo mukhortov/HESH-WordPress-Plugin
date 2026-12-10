@@ -26,7 +26,9 @@ import {
 	bracketMatching,
 	foldGutter,
 	foldKeymap,
+	forceParsing,
 	indentUnit,
+	syntaxTreeAvailable,
 } from '@codemirror/language';
 import {
 	defaultKeymap,
@@ -69,7 +71,36 @@ export interface Editor {
 	applySettings: ( settings: Settings ) => Promise< void >;
 	/** Empties the undo history. */
 	clearHistory: () => void;
+	/**
+	 * Parses far enough for the visible code (and a little past it) to be
+	 * highlighted. CodeMirror 6 otherwise leaves large posts half-plain until
+	 * the idle parser catches up — which looked like broken highlighting in
+	 * 3.0 on page-builder content (issue #123). 2.x parsed eagerly.
+	 */
+	ensureParsed: () => void;
 	destroy: () => void;
+}
+
+/**
+ * Parse enough of the document that the viewport is highlighted.
+ * Caps work so a huge paste does not freeze the tab.
+ * @param view The editor view.
+ */
+export function ensureParsed( view: EditorView ): void {
+	const { doc } = view.state;
+	if ( ! doc.length ) {
+		return;
+	}
+	const target = Math.min(
+		doc.length,
+		Math.max( view.viewport.to + 50000, 100000 )
+	);
+	if (
+		syntaxTreeAvailable( view.state, Math.min( target, view.viewport.to ) )
+	) {
+		return;
+	}
+	forceParsing( view, target, 500 );
 }
 
 // one compartment per group of settings, so changing one setting reconfigures only that part
@@ -350,9 +381,14 @@ export async function createEditor(
 		} ),
 	} );
 
+	// 2.x highlighted the whole post up front; do enough of that here that
+	// page-builder markup is not left plain white on first paint.
+	ensureParsed( view );
+
 	let pending = 0;
 	return {
 		view,
+		ensureParsed: () => ensureParsed( view ),
 		// never rejects, the settings store calls it without waiting
 		async applySettings( next ) {
 			const changed = (
