@@ -41,11 +41,27 @@ const isSpace = ( ch: number ) =>
 	ch === Ch.CarriageReturn ||
 	ch === Ch.NoBreakSpace;
 
-const isQuote = ( ch: number ) =>
-	ch === Ch.DoubleQuote || ch === Ch.SingleQuote;
+// ASCII quotes plus the typographic ones common in Greek and Cyrillic text
+// (and often pasted into attributes). Paired open → close.
+const quoteClose: Record< number, number > = {
+	[ Ch.DoubleQuote ]: Ch.DoubleQuote,
+	[ Ch.SingleQuote ]: Ch.SingleQuote,
+	0x201c: 0x201d, // “ ”
+	0x201d: 0x201c, // ” “
+	0x2018: 0x2019, // ‘ ’
+	0x2019: 0x2018, // ’ ‘
+	0x00ab: 0x00bb, // « »
+	0x00bb: 0x00ab, // » «
+};
 
+const isQuote = ( ch: number ) => quoteClose[ ch ] !== undefined;
+
+const closingQuote = ( open: number ) => quoteClose[ open ] ?? open;
+
+// Letters in any script (Cyrillic, Greek, …). ASCII-only matching made the
+// HTML skipper miss tags and shortcode names around non-Latin text (#121).
 const isLetter = ( ch: number ) =>
-	( ch >= 65 && ch <= 90 ) || ( ch >= 97 && ch <= 122 );
+	ch >= 0 && /\p{L}/u.test( String.fromCodePoint( ch ) );
 
 const lowerCase = ( ch: number ) => ( ch >= 65 && ch <= 90 ? ch + 32 : ch );
 
@@ -97,9 +113,9 @@ function indexAfter(
 // offset just past the shortcode that starts at `offset`, or -1 if the `[` is plain text.
 // Like the 2.5.0 CodeMirror 5 mode: quoted values may hold anything except their own
 // quote, and an unquoted `[` or `<` means the bracket never was a shortcode.
-// Tag names must start with a letter or underscore (WordPress shortcode names);
-// otherwise `[0]`, URL query keys like `a[b]=1`, and similar noise open a hole in
-// the HTML overlay and break highlighting (issue #123).
+// Tag names must start with a letter (any script) or underscore; digits alone
+// like `[0]` or `a[b]=1` must not open a shortcode hole (#123). Letters include
+// Cyrillic and Greek so those names still highlight (#121).
 function shortcodeEnd( input: InputStream, offset: number ): number {
 	let i = offset + ( input.peek( offset + 1 ) === Ch.Slash ? 2 : 1 );
 	const first = input.peek( i );
@@ -123,8 +139,9 @@ function shortcodeEnd( input: InputStream, offset: number ): number {
 			return i + 2;
 		}
 		if ( isQuote( ch ) ) {
+			const endQuote = closingQuote( ch );
 			let close = i + 1;
-			while ( input.peek( close ) !== ch ) {
+			while ( input.peek( close ) !== endQuote ) {
 				if ( input.peek( close ) < 0 || close >= limit ) {
 					return -1;
 				}
@@ -224,8 +241,12 @@ function skipHtml( input: InputStream, offset: number ): number {
 			break;
 		}
 		if ( isQuote( ch ) ) {
+			const endQuote = closingQuote( ch );
 			let close = i + 1;
-			while ( input.peek( close ) >= 0 && input.peek( close ) !== ch ) {
+			while (
+				input.peek( close ) >= 0 &&
+				input.peek( close ) !== endQuote
+			) {
 				close++;
 			}
 			if ( input.peek( close ) < 0 ) {
@@ -307,7 +328,8 @@ export const content = new ExternalTokenizer( ( input, stack ) => {
 } );
 
 const validTagName = /^[^<>&/\[\]\x00-\x20\x7f=]+$/;
-const validAttributeName = /^[\w-]+$/;
+// Letters and digits in any script (Cyrillic/Greek attribute names in shortcodes)
+const validAttributeName = /^[\p{L}\p{N}_-]+$/u;
 
 /** Names and values inside a shortcode tag. */
 export const tagWords = new ExternalTokenizer(
@@ -317,9 +339,10 @@ export const tagWords = new ExternalTokenizer(
 			if ( ! stack.canShift( QuotedValue ) ) {
 				return;
 			}
+			const endQuote = closingQuote( ch );
 			let i = 1;
 			let hasBracket = false;
-			for ( ; input.peek( i ) !== ch; i++ ) {
+			for ( ; input.peek( i ) !== endQuote; i++ ) {
 				const inner = input.peek( i );
 				if ( inner < 0 ) {
 					return;

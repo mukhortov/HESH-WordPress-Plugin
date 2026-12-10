@@ -238,6 +238,60 @@ describe( 'shortcode parser edge cases', () => {
 		] );
 	} );
 
+	it( 'keeps highlighting when markup contains Cyrillic or Greek text', () => {
+		const russian = `<div class="блок" title="Заголовок"><p>Привет <strong>мир</strong></p><a href="/страница">Ссылка</a></div>`;
+		const greek = `<div class="ενότητα"><p>Γειά σου <em>κόσμε</em></p></div>`;
+		expect( highlights( russian ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: div',
+				'tok-typeName: p',
+				'tok-typeName: strong',
+				'tok-typeName: a',
+				'tok-string: "блок"',
+				'tok-string: "Заголовок"',
+			] )
+		);
+		expect( highlights( greek ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: div',
+				'tok-typeName: p',
+				'tok-typeName: em',
+				'tok-string: "ενότητα"',
+			] )
+		);
+		expect( highlights( russian ) ).not.toContainEqual(
+			expect.stringMatching( /^tok-invalid:/ )
+		);
+		expect( highlights( greek ) ).not.toContainEqual(
+			expect.stringMatching( /^tok-invalid:/ )
+		);
+	} );
+
+	it( 'recognises Cyrillic shortcode names and attribute names', () => {
+		expect( shortcodeNodes( '[галерея ids="1"][/галерея]' ) ).toEqual( [
+			'OpenTag [галерея ids="1"]',
+			'CloseTag [/галерея]',
+		] );
+		expect( highlights( '[gallery название="тест" ids="1"]' ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: gallery',
+				'tok-propertyName: название',
+				'tok-string: "тест"',
+			] )
+		);
+		expect( highlights( '[gallery название="тест"]' ) ).not.toContain(
+			'tok-invalid: название'
+		);
+	} );
+
+	it( 'does not look for shortcodes inside typographic-quoted attributes', () => {
+		const text = `<div title=“текст [gallery] ещё” class="x"><p>После</p></div>`;
+		expect( shortcodeNodes( text ) ).toEqual( [] );
+		expect( highlights( text ) ).toEqual(
+			expect.arrayContaining( [ 'tok-typeName: div', 'tok-typeName: p' ] )
+		);
+	} );
+
 	it( 'keeps page-builder self-closing divs from nesting the rest of the document', () => {
 		const text = `<div class="wrap">
   <div class="empty" data-bg="1" />
