@@ -229,6 +229,127 @@ describe( 'shortcode parser edge cases', () => {
 			'tok-punctuation: >',
 		] );
 	} );
+
+	it( 'does not treat digit-led brackets as shortcodes', () => {
+		expect( shortcodeNodes( '<p>Item [0] and [1]</p>' ) ).toEqual( [] );
+		expect( shortcodeNodes( '[_private][gallery]' ) ).toEqual( [
+			'OpenTag [_private]',
+			'OpenTag [gallery]',
+		] );
+	} );
+
+	it( 'keeps highlighting when markup contains Cyrillic or Greek text', () => {
+		const russian = `<div class="блок" title="Заголовок"><p>Привет <strong>мир</strong></p><a href="/страница">Ссылка</a></div>`;
+		const greek = `<div class="ενότητα"><p>Γειά σου <em>κόσμε</em></p></div>`;
+		expect( highlights( russian ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: div',
+				'tok-typeName: p',
+				'tok-typeName: strong',
+				'tok-typeName: a',
+				'tok-string: "блок"',
+				'tok-string: "Заголовок"',
+			] )
+		);
+		expect( highlights( greek ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: div',
+				'tok-typeName: p',
+				'tok-typeName: em',
+				'tok-string: "ενότητα"',
+			] )
+		);
+		expect( highlights( russian ) ).not.toContainEqual(
+			expect.stringMatching( /^tok-invalid:/ )
+		);
+		expect( highlights( greek ) ).not.toContainEqual(
+			expect.stringMatching( /^tok-invalid:/ )
+		);
+	} );
+
+	it( 'recognises Cyrillic shortcode names and attribute names', () => {
+		expect( shortcodeNodes( '[галерея ids="1"][/галерея]' ) ).toEqual( [
+			'OpenTag [галерея ids="1"]',
+			'CloseTag [/галерея]',
+		] );
+		expect( highlights( '[gallery название="тест" ids="1"]' ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: gallery',
+				'tok-propertyName: название',
+				'tok-string: "тест"',
+			] )
+		);
+		expect( highlights( '[gallery название="тест"]' ) ).not.toContain(
+			'tok-invalid: название'
+		);
+	} );
+
+	it( 'does not look for shortcodes inside typographic-quoted attributes', () => {
+		const text = `<div title=“текст [gallery] ещё” class="x"><p>После</p></div>`;
+		expect( shortcodeNodes( text ) ).toEqual( [] );
+		expect( highlights( text ) ).toEqual(
+			expect.arrayContaining( [ 'tok-typeName: div', 'tok-typeName: p' ] )
+		);
+	} );
+
+	it( 'does not let same-character curly quotes hide later shortcodes', () => {
+		// Pastes often use ”…” or “…” with the same code point twice; treating
+		// only the paired opposite as a closer used to swallow the rest of the
+		// document in skipHtml (#121 follow-up).
+		const bothClose = `<div title=”текст”></div>[gallery]<p>После</p>`;
+		const bothOpen = `<div title=“текст“></div>[gallery]<p>После</p>`;
+		expect( shortcodeNodes( bothClose ) ).toEqual( [
+			'OpenTag [gallery]',
+		] );
+		expect( shortcodeNodes( bothOpen ) ).toEqual( [ 'OpenTag [gallery]' ] );
+		expect( highlights( bothClose ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: gallery',
+				'tok-typeName: p',
+			] )
+		);
+	} );
+
+	it( 'parses shortcode attributes delimited by the same curly quote', () => {
+		expect( shortcodeNodes( `[gallery title=”тест”]` ) ).toEqual( [
+			'OpenTag [gallery title=”тест”]',
+		] );
+		expect( shortcodeNodes( `[gallery title=“тест”]` ) ).toEqual( [
+			'OpenTag [gallery title=“тест”]',
+		] );
+	} );
+
+	it( 'keeps typographic apostrophes inside unquoted values as text', () => {
+		expect( shortcodeNodes( `[gallery title=don’t]` ) ).toEqual( [
+			'OpenTag [gallery title=don’t]',
+		] );
+		const html = `<div title=don’t></div>[gallery]<p>После</p>`;
+		expect( shortcodeNodes( html ) ).toEqual( [ 'OpenTag [gallery]' ] );
+		expect( highlights( html ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: gallery',
+				'tok-typeName: p',
+			] )
+		);
+	} );
+
+	it( 'keeps page-builder self-closing divs from nesting the rest of the document', () => {
+		const text = `<div class="wrap">
+  <div class="empty" data-bg="1" />
+  <div class="col"><p>Hi</p></div>
+</div>`;
+		const tree = mixedParser.parse( text );
+		// First </div> closes col under wrap. Without selfClosingTags, the empty
+		// div stays open and col nests inside it (an extra Element in the path).
+		expect( nodePath( tree, text, '</div>' ).slice( 0, 5 ) ).toEqual( [
+			'StartCloseTag',
+			'CloseTag',
+			'Element',
+			'Element',
+			'Document',
+		] );
+		expect( highlights( text ) ).not.toContain( 'tok-invalid: div' );
+	} );
 } );
 
 describe( 'incremental parsing', () => {

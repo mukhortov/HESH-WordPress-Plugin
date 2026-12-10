@@ -41,18 +41,69 @@ const isSpace = ( ch: number ) =>
 	ch === Ch.CarriageReturn ||
 	ch === Ch.NoBreakSpace;
 
-const isQuote = ( ch: number ) =>
+// ASCII quotes plus the typographic ones common in Greek and Cyrillic text
+// (and often pasted into attributes). Paired open → close.
+const quoteClose: Record< number, number > = {
+	[ Ch.DoubleQuote ]: Ch.DoubleQuote,
+	[ Ch.SingleQuote ]: Ch.SingleQuote,
+	0x201c: 0x201d, // “ ”
+	0x201d: 0x201c, // ” “
+	0x2018: 0x2019, // ‘ ’
+	0x2019: 0x2018, // ’ ‘
+	0x00ab: 0x00bb, // « »
+	0x00bb: 0x00ab, // » «
+};
+
+const isAsciiQuote = ( ch: number ) =>
 	ch === Ch.DoubleQuote || ch === Ch.SingleQuote;
 
-const isLetter = ( ch: number ) =>
-	( ch >= 65 && ch <= 90 ) || ( ch >= 97 && ch <= 122 );
+const isQuote = ( ch: number ) => quoteClose[ ch ] !== undefined;
+
+// Paired closer (“…”) or the same character again (”…”), which pastes often use.
+const isClosingQuote = ( open: number, ch: number ) =>
+	ch === open || ch === ( quoteClose[ open ] ?? open );
+
+/**
+ * Typographic quotes only open an attribute value after `=` (optional spaces).
+ * Mid-value apostrophes like `don’t` must stay ordinary text (#121 follow-up).
+ * @param input
+ * @param offset
+ */
+const opensQuotedValue = ( input: InputStream, offset: number ): boolean => {
+	const ch = input.peek( offset );
+	if ( ! isQuote( ch ) ) {
+		return false;
+	}
+	if ( isAsciiQuote( ch ) ) {
+		return true;
+	}
+	let i = offset - 1;
+	while ( i >= 0 && isSpace( input.peek( i ) ) ) {
+		i--;
+	}
+	return i >= 0 && input.peek( i ) === Ch.Equals;
+};
+
+// Letters in any script (Cyrillic, Greek, …). ASCII-only matching made the
+// HTML skipper miss tags and shortcode names around non-Latin text (#121).
+// Fast path for ASCII keeps page-builder HTML (mostly Latin tags) cheap.
+const isLetter = ( ch: number ) => {
+	if ( ( ch >= 65 && ch <= 90 ) || ( ch >= 97 && ch <= 122 ) ) {
+		return true;
+	}
+	if ( ch < 0xc0 ) {
+		return false;
+	}
+	return /\p{L}/u.test( String.fromCodePoint( ch ) );
+};
 
 const lowerCase = ( ch: number ) => ( ch >= 65 && ch <= 90 ? ch + 32 : ch );
 
 // a word is anything up to a space, quote, `=`, bracket or the `/]` that self-closes the tag
 function isWordChar( input: InputStream, offset: number ): boolean {
 	const ch = input.peek( offset );
-	if ( ch < 0 || isSpace( ch ) || isQuote( ch ) ) {
+	// ASCII quotes end unquoted words; typographic ones do not (apostrophes).
+	if ( ch < 0 || isSpace( ch ) || isAsciiQuote( ch ) ) {
 		return false;
 	}
 	if ( ch === Ch.Equals || ch === Ch.OpenBracket || ch === Ch.CloseBracket ) {
@@ -97,9 +148,17 @@ function indexAfter(
 // offset just past the shortcode that starts at `offset`, or -1 if the `[` is plain text.
 // Like the 2.5.0 CodeMirror 5 mode: quoted values may hold anything except their own
 // quote, and an unquoted `[` or `<` means the bracket never was a shortcode.
+// Tag names must start with a letter (any script) or underscore; digits alone
+// like `[0]` or `a[b]=1` must not open a shortcode hole (#123). Letters include
+// Cyrillic and Greek so those names still highlight (#121).
 function shortcodeEnd( input: InputStream, offset: number ): number {
 	let i = offset + ( input.peek( offset + 1 ) === Ch.Slash ? 2 : 1 );
-	if ( ! isWordChar( input, i ) || input.peek( i ) === Ch.LessThan ) {
+	const first = input.peek( i );
+	if (
+		! isWordChar( input, i ) ||
+		first === Ch.LessThan ||
+		( ! isLetter( first ) && first !== 95 )
+	) {
 		return -1;
 	}
 	const limit = offset + maxTagLength;
@@ -114,9 +173,10 @@ function shortcodeEnd( input: InputStream, offset: number ): number {
 		if ( ch === Ch.Slash && input.peek( i + 1 ) === Ch.CloseBracket ) {
 			return i + 2;
 		}
-		if ( isQuote( ch ) ) {
+		if ( opensQuotedValue( input, i ) ) {
+			const openQuote = ch;
 			let close = i + 1;
-			while ( input.peek( close ) !== ch ) {
+			while ( ! isClosingQuote( openQuote, input.peek( close ) ) ) {
 				if ( input.peek( close ) < 0 || close >= limit ) {
 					return -1;
 				}
@@ -215,9 +275,13 @@ function skipHtml( input: InputStream, offset: number ): number {
 			i++;
 			break;
 		}
-		if ( isQuote( ch ) ) {
+		if ( opensQuotedValue( input, i ) ) {
+			const openQuote = ch;
 			let close = i + 1;
-			while ( input.peek( close ) >= 0 && input.peek( close ) !== ch ) {
+			while (
+				input.peek( close ) >= 0 &&
+				! isClosingQuote( openQuote, input.peek( close ) )
+			) {
 				close++;
 			}
 			if ( input.peek( close ) < 0 ) {
@@ -299,7 +363,8 @@ export const content = new ExternalTokenizer( ( input, stack ) => {
 } );
 
 const validTagName = /^[^<>&/\[\]\x00-\x20\x7f=]+$/;
-const validAttributeName = /^[\w-]+$/;
+// Letters and digits in any script (Cyrillic/Greek attribute names in shortcodes)
+const validAttributeName = /^[\p{L}\p{N}_-]+$/u;
 
 /** Names and values inside a shortcode tag. */
 export const tagWords = new ExternalTokenizer(
@@ -309,9 +374,10 @@ export const tagWords = new ExternalTokenizer(
 			if ( ! stack.canShift( QuotedValue ) ) {
 				return;
 			}
+			const openQuote = ch;
 			let i = 1;
 			let hasBracket = false;
-			for ( ; input.peek( i ) !== ch; i++ ) {
+			for ( ; ! isClosingQuote( openQuote, input.peek( i ) ); i++ ) {
 				const inner = input.peek( i );
 				if ( inner < 0 ) {
 					return;

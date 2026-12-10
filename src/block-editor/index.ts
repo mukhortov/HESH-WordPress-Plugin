@@ -6,7 +6,11 @@ import domReady from '@wordpress/dom-ready';
 import { dispatch, select, subscribe } from '@wordpress/data';
 import { Annotation, Transaction } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
-import { createEditor, type Editor } from '../editor/editor';
+import {
+	createEditor,
+	scheduleEnsureParsed,
+	type Editor,
+} from '../editor/editor';
 import { minimalChange } from '../editor/diff';
 import {
 	rememberSelection,
@@ -318,6 +322,12 @@ async function start( textarea: HTMLTextAreaElement ): Promise< void > {
 		textarea.classList.add( 'hesh-hidden' );
 		textarea.removeAttribute( 'dir' );
 		unmountSettings = mountSettings( textarea, container );
+		// createEditor ran ensureParsed before this node was in the page.
+		// Defer past the measure write phase — dispatch during Updating throws.
+		editor.view.requestMeasure( {
+			read() {},
+			write: () => scheduleEnsureParsed( editor.view, { refresh: true } ),
+		} );
 	} catch ( error ) {
 		// leave core's textarea as it was
 		unmountSettings();

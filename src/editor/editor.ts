@@ -26,8 +26,18 @@ import {
 	bracketMatching,
 	foldGutter,
 	foldKeymap,
+	forceParsing,
+	HighlightStyle,
 	indentUnit,
+	Language,
+	language,
+	ParseContext,
+	syntaxHighlighting,
+	syntaxTree,
+	syntaxTreeAvailable,
 } from '@codemirror/language';
+import { highlightTree, classHighlighter } from '@lezer/highlight';
+import type { Tree } from '@lezer/common';
 import {
 	defaultKeymap,
 	history,
@@ -69,7 +79,263 @@ export interface Editor {
 	applySettings: ( settings: Settings ) => Promise< void >;
 	/** Empties the undo history. */
 	clearHistory: () => void;
+	/**
+	 * Parses far enough for the visible code (and a little past it) to be
+	 * highlighted. CodeMirror 6 otherwise leaves large posts half-plain until
+	 * the idle parser catches up — which looked like broken highlighting in
+	 * 3.0 on page-builder content (issue #123). 2.x parsed eagerly.
+	 */
+	ensureParsed: () => void;
 	destroy: () => void;
+}
+
+/**
+ * How far ahead of the viewport to parse. CodeMirror's own idle worker uses
+ * the same 100k figure; we match it so page-builder / block-comment posts are
+ * not left with un-highlighted holes after the first paint.
+ */
+const parseAhead = 100000;
+
+/**
+ * Empty highlighter flipped through a compartment so CodeMirror's
+ * TreeHighlighter takes its `styleChange` rebuild path after we commit a tree.
+ */
+const highlightRefresh = new Compartment();
+const highlightNudge = syntaxHighlighting( HighlightStyle.define( [] ) );
+
+function refreshSyntaxHighlight( view: EditorView ): void {
+	view.dispatch( {
+		effects: highlightRefresh.reconfigure( highlightNudge ),
+	} );
+	view.dispatch( {
+		effects: highlightRefresh.reconfigure( [] ),
+	} );
+}
+
+/**
+ * Angle brackets the highlighter does not cover — a proxy for missing HTML tokens.
+ *
+ * @param tree Syntax tree to scan for highlight coverage.
+ * @param text Document text matching that tree.
+ */
+function uncoveredAngles( tree: Tree, text: string ): number {
+	const covered = new Uint8Array( text.length );
+	highlightTree( tree, classHighlighter, ( from, to ) => {
+		for ( let i = from; i < to; i++ ) {
+			covered[ i ] = 1;
+		}
+	} );
+	let n = 0;
+	for ( let i = 0; i < text.length; i++ ) {
+		if ( ( text[ i ] === '<' || text[ i ] === '>' ) && ! covered[ i ] ) {
+			n++;
+		}
+	}
+	return n;
+}
+
+/**
+ * Incremental LanguageState parsing (InitViewport + TreeFragment reuse) can
+ * yield a full-length tree whose parseMixed HTML overlays are still hollow —
+ * `parser.parse(doc)` highlights every tag, the live tree leaves plain-white
+ * holes. Build a fresh ParseContext (no fragments) and commit it the way the
+ * idle parse worker does.
+ *
+ * @param view The editor view.
+ * @param upto Document offset to parse through.
+ */
+function commitFreshParse( view: EditorView, upto: number ): boolean {
+	const lang = view.state.facet( language );
+	// Language.state / setState / ParseContext.create are the idle parseWorker
+	// hooks — stable on @codemirror/language 6.x, omitted from public typings.
+
+	const LanguageApi = Language as any;
+	const prev = view.state.field( LanguageApi.state, false );
+	if ( ! lang || ! prev ) {
+		return false;
+	}
+
+	const cx = ( ParseContext as any ).create( lang.parser, view.state, {
+		from: 0,
+		to: upto,
+	} );
+	for ( let i = 0; i < 40; i++ ) {
+		if ( cx.isDone( upto ) ) {
+			break;
+		}
+		if ( ! cx.work( 250, upto ) ) {
+			cx.takeTree();
+		}
+	}
+	cx.takeTree();
+	if ( ! cx.isDone( upto ) ) {
+		return false;
+	}
+
+	const LanguageState = prev.constructor as any;
+	view.dispatch( {
+		effects: LanguageApi.setState.of( new LanguageState( cx ) ),
+	} );
+	return true;
+}
+
+function forceParseTarget( view: EditorView, target: number ): void {
+	for ( let i = 0; i < 20; i++ ) {
+		if ( syntaxTreeAvailable( view.state, target ) ) {
+			return;
+		}
+		const before = syntaxTree( view.state ).length;
+		forceParsing( view, target, 250 );
+		if ( syntaxTree( view.state ).length <= before ) {
+			view.dispatch( {} );
+			return;
+		}
+	}
+}
+
+export interface EnsureParsedOptions {
+	/**
+	 * Rebuild highlight decorations even when the syntax tree already covers
+	 * the target. Use after mount / layout when decorations may still be from
+	 * an incremental tree with hollow HTML overlays.
+	 */
+	refresh?: boolean;
+	/**
+	 * Drop TreeFragments and rebuild the syntax tree from scratch. Needed after
+	 * document edits: LanguageState.apply only works ~20ms and leaves hollow
+	 * parseMixed overlays (post 12 went white on the first keystroke).
+	 */
+	forceFresh?: boolean;
+}
+
+/**
+ * Parse far enough that the visible code is highlighted.
+ *
+ * CodeMirror 6 starts with a ~3k InitViewport tree and reuses TreeFragments.
+ * With our shortcode+HTML parseMixed language that incremental tree can be
+ * full-length yet still miss nested HTML tokens (Privacy Policy / stress
+ * pages). A fresh ParseContext matches `parser.parse(doc)` and fills the holes.
+ *
+ * @param view    The editor view.
+ * @param options Pass `{ refresh: true }` after mount so overlays are rebuilt.
+ */
+export function ensureParsed(
+	view: EditorView,
+	options: EnsureParsedOptions = {}
+): void {
+	const { doc } = view.state;
+	if ( ! doc.length ) {
+		return;
+	}
+	const target = Math.min(
+		doc.length,
+		Math.max(
+			view.viewport.to + parseAhead,
+			Math.min( doc.length, parseAhead )
+		)
+	);
+	const text = doc.sliceString( 0, target );
+	const wasAvailable = syntaxTreeAvailable( view.state, target );
+
+	if ( ! wasAvailable ) {
+		forceParseTarget( view, target );
+	}
+
+	// Typical posts fit in parseAhead. After edits (forceFresh) or whenever the
+	// incremental tree is hollow, replace it with a fragment-free parse.
+	const hollow =
+		target <= parseAhead &&
+		uncoveredAngles( syntaxTree( view.state ), text ) > 0;
+	if ( target <= parseAhead && ( options.forceFresh || hollow ) ) {
+		if ( ! commitFreshParse( view, target ) ) {
+			forceParseTarget( view, target );
+		}
+	}
+
+	if ( options.refresh || options.forceFresh || ! wasAvailable || hollow ) {
+		refreshSyntaxHighlight( view );
+	}
+}
+
+/**
+ * CodeMirror forbids `dispatch` while a view update is in progress. Calling
+ * ensureParsed from ViewPlugin.update must be deferred — otherwise the repair
+ * throws and highlighting stays broken after the first keystroke.
+ *
+ * @param view    The editor view.
+ * @param options Forwarded to ensureParsed when the microtask runs.
+ */
+export function scheduleEnsureParsed(
+	view: EditorView,
+	options: EnsureParsedOptions = {}
+): void {
+	queueMicrotask( () => {
+		if ( view.dom.isConnected ) {
+			ensureParsed( view, options );
+		}
+	} );
+}
+
+/**
+ * Parse-ahead + highlight-refresh extensions used by createEditor (and unit
+ * tests). Keeps parsing until the viewport is covered, including after layout
+ * when the first ensureParsed ran with an empty or tiny viewport.
+ */
+export function editorParseExtensions(): Extension {
+	return [
+		highlightRefresh.of( [] ),
+		ViewPlugin.fromClass(
+			class {
+				pending = false;
+				wantRefresh = false;
+				wantFresh = false;
+				constructor( readonly view: EditorView ) {
+					scheduleEnsureParsed( view, {
+						refresh: true,
+						forceFresh: true,
+					} );
+					if ( typeof requestAnimationFrame === 'function' ) {
+						requestAnimationFrame( () =>
+							scheduleEnsureParsed( view, {
+								refresh: true,
+								forceFresh: true,
+							} )
+						);
+					}
+				}
+				update( update: ViewUpdate ) {
+					if ( ! (
+						update.viewportChanged ||
+						update.docChanged ||
+						update.geometryChanged
+					) ) {
+						return;
+					}
+					this.wantRefresh =
+						this.wantRefresh ||
+						update.docChanged ||
+						update.viewportChanged;
+					this.wantFresh = this.wantFresh || update.docChanged;
+					if ( this.pending ) {
+						return;
+					}
+					this.pending = true;
+					queueMicrotask( () => {
+						this.pending = false;
+						const options = {
+							refresh: this.wantRefresh,
+							forceFresh: this.wantFresh,
+						};
+						this.wantRefresh = false;
+						this.wantFresh = false;
+						if ( this.view.dom.isConnected ) {
+							ensureParsed( this.view, options );
+						}
+					} );
+				}
+			}
+		),
+	];
 }
 
 // one compartment per group of settings, so changing one setting reconfigures only that part
@@ -344,15 +610,21 @@ export async function createEditor(
 					.map( ( part ) =>
 						compartments[ part ].of( initialParts[ part ] )
 					),
+				editorParseExtensions(),
 				options.stickyTop ? stickyBars( options.stickyTop ) : [],
 				...( options.extensions ?? [] ),
 			],
 		} ),
 	} );
 
+	// 2.x highlighted the whole post up front; do enough of that here that
+	// page-builder markup is not left plain white on first paint.
+	ensureParsed( view, { refresh: true } );
+
 	let pending = 0;
 	return {
 		view,
+		ensureParsed: () => ensureParsed( view, { refresh: true } ),
 		// never rejects, the settings store calls it without waiting
 		async applySettings( next ) {
 			const changed = (
@@ -373,16 +645,25 @@ export async function createEditor(
 					return;
 				}
 				const nextParts = parts( next, nextLoaded );
-				const effects: StateEffect< unknown >[] = [
+				const partsChanged = [
 					...new Set(
 						changed.map( ( key ) => partsForSetting[ key ] )
 					),
-				].map( ( part ) =>
-					compartments[ part ].reconfigure( nextParts[ part ] )
+				];
+				const effects: StateEffect< unknown >[] = partsChanged.map(
+					( part ) =>
+						compartments[ part ].reconfigure( nextParts[ part ] )
 				);
 				settings = next;
 				loaded = nextLoaded;
 				view.dispatch( { effects } );
+				// Reconfiguring the language compartment rebuilds LanguageState
+				// from InitViewport (~3k), which can leave a hollow parseMixed
+				// tree (same class as the post 3/12 white holes). Auto-close
+				// HTML tags toggles language — reparse before paint settles.
+				if ( partsChanged.includes( 'language' ) ) {
+					ensureParsed( view, { refresh: true } );
+				}
 			} catch ( error ) {
 				warn( 'the settings could not be applied', error );
 			}
