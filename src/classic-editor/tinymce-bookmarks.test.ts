@@ -48,6 +48,17 @@ describe( 'tinymce bookmarks', () => {
 		expect( stripTinymceBookmarks( keep ) ).toBe( keep );
 	} );
 
+	it( 'does not split class tokens on a non-breaking space', () => {
+		const keep = '<span class="note\u00a0mce_SELRES_start">Keep me</span>';
+		expect( hasTinymceBookmarks( keep ) ).toBe( false );
+		expect( stripTinymceBookmarks( keep ) ).toBe( keep );
+		expect(
+			hasTinymceBookmarks(
+				'<span class="note\tmce_SELRES_start">\ufeff</span>'
+			)
+		).toBe( true );
+	} );
+
 	it( 'does not treat class text inside another attribute value as a class', () => {
 		const keep = `<span title=' class="mce_SELRES_start"' class="note">Keep me</span>`;
 		expect( hasTinymceBookmarks( keep ) ).toBe( false );

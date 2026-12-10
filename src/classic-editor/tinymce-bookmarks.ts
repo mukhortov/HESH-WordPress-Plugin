@@ -4,7 +4,9 @@
  * markup and the highlighter (see GitHub issue #123).
  */
 
-const bookmarkClass = /(?:^|\s)mce_SELRES_(?:start|end)(?:\s|$)/;
+// HTML splits class tokens on ASCII whitespace only, not on U+00A0 like `\s`.
+const bookmarkClass =
+	/(?:^|[ \t\n\f\r])mce_SELRES_(?:start|end)(?:[ \t\n\f\r]|$)/;
 
 const isSpace = ( ch: string ) =>
 	ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f';
