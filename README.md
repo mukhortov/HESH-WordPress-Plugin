@@ -8,7 +8,7 @@ Adds syntax highlighting to the WordPress code editors using [CodeMirror 6](http
 
 ## Status
 
-Maintained by [Peter Mukhortov](https://github.com/mukhortov). Version 3.0.0, the current release, supports WordPress 6.5 to 7.1 and PHP 7.4 or later.
+Maintained by [Peter Mukhortov](https://github.com/mukhortov). Version 3.0.1, the current release, supports WordPress 6.5 to 7.2 and PHP 7.4 or later.
 
 The plugin was created by Peter Mukhortov and James Bradford ([@arniebradfo](https://github.com/arniebradfo)). James no longer works on the plugin, so please send questions, bug reports and pull requests to [this repository](https://github.com/mukhortov/HESH-WordPress-Plugin/issues) rather than to him.
 
