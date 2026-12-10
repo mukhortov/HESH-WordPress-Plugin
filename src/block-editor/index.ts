@@ -318,6 +318,11 @@ async function start( textarea: HTMLTextAreaElement ): Promise< void > {
 		textarea.classList.add( 'hesh-hidden' );
 		textarea.removeAttribute( 'dir' );
 		unmountSettings = mountSettings( textarea, container );
+		// createEditor ran ensureParsed before this node was in the page.
+		editor.view.requestMeasure( {
+			read() {},
+			write: () => editor.ensureParsed(),
+		} );
 	} catch ( error ) {
 		// leave core's textarea as it was
 		unmountSettings();

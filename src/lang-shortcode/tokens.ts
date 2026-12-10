@@ -60,8 +60,16 @@ const closingQuote = ( open: number ) => quoteClose[ open ] ?? open;
 
 // Letters in any script (Cyrillic, Greek, …). ASCII-only matching made the
 // HTML skipper miss tags and shortcode names around non-Latin text (#121).
-const isLetter = ( ch: number ) =>
-	ch >= 0 && /\p{L}/u.test( String.fromCodePoint( ch ) );
+// Fast path for ASCII keeps page-builder HTML (mostly Latin tags) cheap.
+const isLetter = ( ch: number ) => {
+	if ( ( ch >= 65 && ch <= 90 ) || ( ch >= 97 && ch <= 122 ) ) {
+		return true;
+	}
+	if ( ch < 0xc0 ) {
+		return false;
+	}
+	return /\p{L}/u.test( String.fromCodePoint( ch ) );
+};
 
 const lowerCase = ( ch: number ) => ( ch >= 65 && ch <= 90 ? ch + 32 : ch );
 

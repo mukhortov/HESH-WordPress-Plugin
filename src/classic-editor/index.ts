@@ -307,6 +307,13 @@ async function start(): Promise< void > {
 		if ( toolbar ) {
 			addToolbarButtons( toolbar, () => toggleFullscreen() );
 		}
+		// createEditor ran ensureParsed before this node was in the page, so the
+		// viewport was empty; parse again once layout has measured the real size.
+		layout();
+		view.requestMeasure( {
+			read() {},
+			write: () => editor!.ensureParsed(),
+		} );
 	} catch ( error ) {
 		// leave core's textarea as it was
 		facade?.detach();
