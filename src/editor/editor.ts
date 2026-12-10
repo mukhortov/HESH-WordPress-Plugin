@@ -112,7 +112,12 @@ function refreshSyntaxHighlight( view: EditorView ): void {
 	} );
 }
 
-/** Angle brackets the highlighter does not cover — a proxy for missing HTML tokens. */
+/**
+ * Angle brackets the highlighter does not cover — a proxy for missing HTML tokens.
+ *
+ * @param tree Syntax tree to scan for highlight coverage.
+ * @param text Document text matching that tree.
+ */
 function uncoveredAngles( tree: Tree, text: string ): number {
 	const covered = new Uint8Array( text.length );
 	highlightTree( tree, classHighlighter, ( from, to ) => {
@@ -135,18 +140,21 @@ function uncoveredAngles( tree: Tree, text: string ): number {
  * `parser.parse(doc)` highlights every tag, the live tree leaves plain-white
  * holes. Build a fresh ParseContext (no fragments) and commit it the way the
  * idle parse worker does.
+ *
+ * @param view The editor view.
+ * @param upto Document offset to parse through.
  */
 function commitFreshParse( view: EditorView, upto: number ): boolean {
 	const lang = view.state.facet( language );
 	// Language.state / setState / ParseContext.create are the idle parseWorker
 	// hooks — stable on @codemirror/language 6.x, omitted from public typings.
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- CM internals
+
 	const LanguageApi = Language as any;
 	const prev = view.state.field( LanguageApi.state, false );
 	if ( ! lang || ! prev ) {
 		return false;
 	}
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- CM internals
+
 	const cx = ( ParseContext as any ).create( lang.parser, view.state, {
 		from: 0,
 		to: upto,
@@ -163,7 +171,7 @@ function commitFreshParse( view: EditorView, upto: number ): boolean {
 	if ( ! cx.isDone( upto ) ) {
 		return false;
 	}
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- CM internals
+
 	const LanguageState = prev.constructor as any;
 	view.dispatch( {
 		effects: LanguageApi.setState.of( new LanguageState( cx ) ),
@@ -208,7 +216,7 @@ export interface EnsureParsedOptions {
  * full-length yet still miss nested HTML tokens (Privacy Policy / stress
  * pages). A fresh ParseContext matches `parser.parse(doc)` and fills the holes.
  *
- * @param view The editor view.
+ * @param view    The editor view.
  * @param options Pass `{ refresh: true }` after mount so overlays are rebuilt.
  */
 export function ensureParsed(
@@ -253,6 +261,9 @@ export function ensureParsed(
  * CodeMirror forbids `dispatch` while a view update is in progress. Calling
  * ensureParsed from ViewPlugin.update must be deferred — otherwise the repair
  * throws and highlighting stays broken after the first keystroke.
+ *
+ * @param view    The editor view.
+ * @param options Forwarded to ensureParsed when the microtask runs.
  */
 export function scheduleEnsureParsed(
 	view: EditorView,
@@ -293,13 +304,11 @@ export function editorParseExtensions(): Extension {
 					}
 				}
 				update( update: ViewUpdate ) {
-					if (
-						! (
-							update.viewportChanged ||
-							update.docChanged ||
-							update.geometryChanged
-						)
-					) {
+					if ( ! (
+						update.viewportChanged ||
+						update.docChanged ||
+						update.geometryChanged
+					) ) {
 						return;
 					}
 					this.wantRefresh =

@@ -1,6 +1,4 @@
-/**
- * @vitest-environment jsdom
- */
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -38,7 +36,11 @@ function mount(
 	} );
 }
 
-/** Markup characters that the highlighter should wrap in spans. */
+/**
+ * Markup characters that the highlighter should wrap in spans.
+ *
+ * @param view Editor whose syntax tree to inspect.
+ */
 function unhighlightedMarkup( view: EditorView ): number {
 	const tree = syntaxTree( view.state );
 	const text = view.state.doc.toString();
@@ -85,7 +87,9 @@ describe( 'ensureParsed', () => {
 			expect( unhighlightedMarkup( view ) ).toBeGreaterThan( 0 );
 
 			ensureParsed( view, { refresh: true } );
-			expect( syntaxTreeAvailable( view.state, doc.length ) ).toBe( true );
+			expect( syntaxTreeAvailable( view.state, doc.length ) ).toBe(
+				true
+			);
 			expect( syntaxTree( view.state ).length ).toBe( doc.length );
 			expect( unhighlightedMarkup( view ) ).toBe( 0 );
 		} finally {
@@ -102,7 +106,9 @@ describe( 'ensureParsed', () => {
 		const view = mount( doc );
 		try {
 			ensureParsed( view, { refresh: true } );
-			expect( syntaxTreeAvailable( view.state, doc.length ) ).toBe( true );
+			expect( syntaxTreeAvailable( view.state, doc.length ) ).toBe(
+				true
+			);
 			ensureParsed( view, { refresh: true } );
 			expect( unhighlightedMarkup( view ) ).toBe( 0 );
 		} finally {
