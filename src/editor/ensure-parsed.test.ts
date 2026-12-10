@@ -139,4 +139,40 @@ describe( 'ensureParsed', () => {
 			parent.remove();
 		}
 	} );
+
+	it( 'repairs a hollow tree after a document edit (keystroke)', async () => {
+		const doc = stressDoc();
+		const parent = document.createElement( 'div' );
+		document.body.appendChild( parent );
+		parent.style.height = '600px';
+		parent.style.width = '800px';
+		const editor = await createEditor( {
+			parent,
+			doc,
+			settings: { ...defaultSettings },
+		} );
+		try {
+			await Promise.resolve();
+			expect( unhighlightedMarkup( editor.view ) ).toBe( 0 );
+
+			// Typing used to leave hollow parseMixed overlays: LanguageState.apply
+			// only works ~20ms, and ensureParsed could not dispatch mid-update.
+			editor.view.dispatch( {
+				changes: { from: 0, to: 0, insert: ' ' },
+			} );
+			await Promise.resolve();
+			await Promise.resolve();
+			expect( unhighlightedMarkup( editor.view ) ).toBe( 0 );
+
+			editor.view.dispatch( {
+				changes: { from: 0, to: 1, insert: '' },
+			} );
+			await Promise.resolve();
+			await Promise.resolve();
+			expect( unhighlightedMarkup( editor.view ) ).toBe( 0 );
+		} finally {
+			editor.destroy();
+			parent.remove();
+		}
+	} );
 } );

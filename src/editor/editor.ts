@@ -192,6 +192,12 @@ export interface EnsureParsedOptions {
 	 * an incremental tree with hollow HTML overlays.
 	 */
 	refresh?: boolean;
+	/**
+	 * Drop TreeFragments and rebuild the syntax tree from scratch. Needed after
+	 * document edits: LanguageState.apply only works ~20ms and leaves hollow
+	 * parseMixed overlays (post 12 went white on the first keystroke).
+	 */
+	forceFresh?: boolean;
 }
 
 /**
@@ -227,22 +233,38 @@ export function ensureParsed(
 		forceParseTarget( view, target );
 	}
 
-	// Typical posts fit in parseAhead. If the incremental tree is hollow
-	// (full length, missing nested HTML tokens), replace it with a fragment-free
-	// parse that matches parser.parse(doc).
-	if (
+	// Typical posts fit in parseAhead. After edits (forceFresh) or whenever the
+	// incremental tree is hollow, replace it with a fragment-free parse.
+	const hollow =
 		target <= parseAhead &&
-		uncoveredAngles( syntaxTree( view.state ), text ) > 0
-	) {
+		uncoveredAngles( syntaxTree( view.state ), text ) > 0;
+	if ( target <= parseAhead && ( options.forceFresh || hollow ) ) {
 		if ( ! commitFreshParse( view, target ) ) {
 			forceParseTarget( view, target );
 		}
 	}
 
-	if ( options.refresh || ! wasAvailable ) {
+	if ( options.refresh || options.forceFresh || ! wasAvailable || hollow ) {
 		refreshSyntaxHighlight( view );
 	}
 }
+
+/**
+ * CodeMirror forbids `dispatch` while a view update is in progress. Calling
+ * ensureParsed from ViewPlugin.update must be deferred — otherwise the repair
+ * throws and highlighting stays broken after the first keystroke.
+ */
+export function scheduleEnsureParsed(
+	view: EditorView,
+	options: EnsureParsedOptions = {}
+): void {
+	queueMicrotask( () => {
+		if ( view.dom.isConnected ) {
+			ensureParsed( view, options );
+		}
+	} );
+}
+
 /**
  * Parse-ahead + highlight-refresh extensions used by createEditor (and unit
  * tests). Keeps parsing until the viewport is covered, including after layout
@@ -253,31 +275,61 @@ export function editorParseExtensions(): Extension {
 		highlightRefresh.of( [] ),
 		ViewPlugin.fromClass(
 			class {
-				constructor( view: EditorView ) {
-					queueMicrotask( () =>
-						ensureParsed( view, { refresh: true } )
-					);
+				pending = false;
+				wantRefresh = false;
+				wantFresh = false;
+				constructor( readonly view: EditorView ) {
+					scheduleEnsureParsed( view, {
+						refresh: true,
+						forceFresh: true,
+					} );
 					if ( typeof requestAnimationFrame === 'function' ) {
 						requestAnimationFrame( () =>
-							ensureParsed( view, { refresh: true } )
+							scheduleEnsureParsed( view, {
+								refresh: true,
+								forceFresh: true,
+							} )
 						);
 					}
 				}
 				update( update: ViewUpdate ) {
 					if (
-						update.viewportChanged ||
-						update.docChanged ||
-						update.geometryChanged
+						! (
+							update.viewportChanged ||
+							update.docChanged ||
+							update.geometryChanged
+						)
 					) {
-						ensureParsed( update.view, {
-							refresh: update.docChanged,
-						} );
+						return;
 					}
+					this.wantRefresh =
+						this.wantRefresh ||
+						update.docChanged ||
+						update.viewportChanged;
+					this.wantFresh = this.wantFresh || update.docChanged;
+					if ( this.pending ) {
+						return;
+					}
+					this.pending = true;
+					queueMicrotask( () => {
+						this.pending = false;
+						const options = {
+							refresh: this.wantRefresh,
+							forceFresh: this.wantFresh,
+						};
+						this.wantRefresh = false;
+						this.wantFresh = false;
+						if ( this.view.dom.isConnected ) {
+							ensureParsed( this.view, options );
+						}
+					} );
 				}
 			}
 		),
 	];
-}// one compartment per group of settings, so changing one setting reconfigures only that part
+}
+
+// one compartment per group of settings, so changing one setting reconfigures only that part
 const compartments = {
 	keyMap: new Compartment(),
 	theme: new Compartment(),
