@@ -77,7 +77,7 @@
 		"@wordpress/element": "^10.0.0",
 		"@wordpress/i18n": "^7.0.0",
 		"@wordpress/scripts": "^37.0.0",
-		"@wp-playground/cli": "^3.1.61",
+		"@wp-playground/cli": "^3.1.68",
 		"jsdom": "^31.1.0",
 		"typescript": "^6.0.3",
 		"vite": "^8.3.5",
