@@ -48,10 +48,21 @@ describe( 'tinymce bookmarks', () => {
 		expect( stripTinymceBookmarks( keep ) ).toBe( keep );
 	} );
 
+	it( 'does not treat class text inside another attribute value as a class', () => {
+		const keep = `<span title=' class="mce_SELRES_start"' class="note">Keep me</span>`;
+		expect( hasTinymceBookmarks( keep ) ).toBe( false );
+		expect( stripTinymceBookmarks( keep ) ).toBe( keep );
+	} );
+
 	it( 'stays linear on unfinished span openers', () => {
-		const malformed = '<span '.repeat( 8000 ) + '<p>ok</p>';
-		const startMs = Date.now();
-		expect( stripTinymceBookmarks( malformed ) ).toBe( malformed );
-		expect( Date.now() - startMs ).toBeLessThan( 200 );
+		for ( const malformed of [
+			'<span '.repeat( 16000 ),
+			'<span '.repeat( 16000 ) + '<p>ok</p>',
+			`<span class="mce_SELRES_start">`.repeat( 8000 ),
+		] ) {
+			const startMs = Date.now();
+			expect( stripTinymceBookmarks( malformed ) ).toBe( malformed );
+			expect( Date.now() - startMs ).toBeLessThan( 200 );
+		}
 	} );
 } );

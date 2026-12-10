@@ -6,69 +6,128 @@
 
 const bookmarkClass = /(?:^|\s)mce_SELRES_(?:start|end)(?:\s|$)/;
 
-/**
- * True when `attrs` has a real `class` attribute whose tokens include a
- * TinyMCE selection-restore bookmark class (not `data-class` or prefixed names).
- *
- * @param attrs Attribute text inside a `<span …>` opener.
- */
-function attrsHaveBookmarkClass( attrs: string ): boolean {
-	const classAttr =
-		/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec( attrs );
-	if ( ! classAttr ) {
-		return false;
-	}
-	const value = classAttr[ 1 ] ?? classAttr[ 2 ] ?? classAttr[ 3 ] ?? '';
-	return bookmarkClass.test( value );
+const isSpace = ( ch: string ) =>
+	ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f';
+
+interface Opener {
+	/** Offset just past the opener's `>`, or where scanning stopped. */
+	end: number;
+	complete: boolean;
+	isBookmark: boolean;
 }
 
 /**
- * Walk `text` once and collect `[from, to)` ranges of TinyMCE bookmark spans.
- * Incomplete `<span` openers do not rescan later content (linear in input size).
+ * Reads the attributes of a `<span` opener starting at `from` (just past the
+ * name), honouring quoted values so `title=' class="…"'` is not a class.
+ * Stops at `>` (complete) or at a `<` outside quotes (unfinished opener).
+ *
+ * @param text Post content.
+ * @param from Offset just past `<span`.
+ */
+function readOpener( text: string, from: number ): Opener {
+	let i = from;
+	let isBookmark = false;
+	const n = text.length;
+	while ( i < n ) {
+		const ch = text[ i ];
+		if ( ch === '>' ) {
+			return { end: i + 1, complete: true, isBookmark };
+		}
+		if ( ch === '<' ) {
+			return { end: i, complete: false, isBookmark: false };
+		}
+		if ( isSpace( ch ) || ch === '/' ) {
+			i++;
+			continue;
+		}
+		const nameStart = i;
+		while (
+			i < n &&
+			! isSpace( text[ i ] ) &&
+			! '=/<>'.includes( text[ i ] )
+		) {
+			i++;
+		}
+		const name = text.slice( nameStart, i ).toLowerCase();
+		while ( i < n && isSpace( text[ i ] ) ) {
+			i++;
+		}
+		if ( text[ i ] !== '=' ) {
+			continue;
+		}
+		i++;
+		while ( i < n && isSpace( text[ i ] ) ) {
+			i++;
+		}
+		let value: string;
+		const quote = text[ i ];
+		if ( quote === '"' || quote === "'" ) {
+			const close = text.indexOf( quote, i + 1 );
+			if ( close < 0 ) {
+				return { end: n, complete: false, isBookmark: false };
+			}
+			value = text.slice( i + 1, close );
+			i = close + 1;
+		} else {
+			const valueStart = i;
+			while (
+				i < n &&
+				! isSpace( text[ i ] ) &&
+				! '<>'.includes( text[ i ] )
+			) {
+				i++;
+			}
+			value = text.slice( valueStart, i );
+		}
+		if ( name === 'class' && bookmarkClass.test( value ) ) {
+			isBookmark = true;
+		}
+	}
+	return { end: n, complete: false, isBookmark: false };
+}
+
+/**
+ * Collects `[from, to)` ranges of TinyMCE bookmark spans. Every step resumes
+ * at or past where the previous one stopped, so the scan is linear even for
+ * runs of unfinished `<span` openers.
  *
  * @param text Post content.
  */
 function bookmarkRanges( text: string ): Array< [ number, number ] > {
 	const ranges: Array< [ number, number ] > = [];
+	let nextClose = -1;
 	let i = 0;
 	while ( i < text.length ) {
 		const open = text.indexOf( '<span', i );
 		if ( open < 0 ) {
 			break;
 		}
-		if ( open + 5 < text.length ) {
-			const afterName = text.charCodeAt( open + 5 );
-			// Require a tag boundary after `span` (space, `/`, or `>`).
-			if (
-				afterName > 32 &&
-				afterName !== 47 &&
-				afterName !== 62 &&
-				afterName !== 9 &&
-				afterName !== 10 &&
-				afterName !== 13
-			) {
-				i = open + 5;
-				continue;
-			}
-		}
-		const gt = text.indexOf( '>', open + 5 );
-		if ( gt < 0 ) {
-			// Unfinished opener: advance past this `<span` and keep scanning.
+		const after = text[ open + 5 ];
+		if (
+			after !== undefined &&
+			! isSpace( after ) &&
+			after !== '/' &&
+			after !== '>'
+		) {
 			i = open + 5;
 			continue;
 		}
-		const opener = text.slice( open, gt + 1 );
-		if ( opener.endsWith( '/>' ) || ! attrsHaveBookmarkClass( opener ) ) {
-			i = gt + 1;
+		const opener = readOpener( text, open + 5 );
+		i = Math.max( opener.end, open + 5 );
+		if ( ! opener.complete || ! opener.isBookmark ) {
 			continue;
 		}
-		const close = text.indexOf( '</span>', gt + 1 );
-		if ( close < 0 ) {
-			i = gt + 1;
+		if ( nextClose < opener.end ) {
+			nextClose = text.indexOf( '</span>', opener.end );
+		}
+		if ( nextClose < 0 ) {
+			break;
+		}
+		if ( text.slice( opener.end, nextClose ).includes( '<' ) ) {
 			continue;
 		}
-		ranges.push( [ open, close + 7 ] );
-		i = close + 7;
+		ranges.push( [ open, nextClose + 7 ] );
+		i = nextClose + 7;
 	}
 	return ranges;
 }
