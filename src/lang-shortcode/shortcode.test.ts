@@ -292,6 +292,33 @@ describe( 'shortcode parser edge cases', () => {
 		);
 	} );
 
+	it( 'does not let same-character curly quotes hide later shortcodes', () => {
+		// Pastes often use ”…” or “…” with the same code point twice; treating
+		// only the paired opposite as a closer used to swallow the rest of the
+		// document in skipHtml (#121 follow-up).
+		const bothClose = `<div title=”текст”></div>[gallery]<p>После</p>`;
+		const bothOpen = `<div title=“текст“></div>[gallery]<p>После</p>`;
+		expect( shortcodeNodes( bothClose ) ).toEqual( [
+			'OpenTag [gallery]',
+		] );
+		expect( shortcodeNodes( bothOpen ) ).toEqual( [ 'OpenTag [gallery]' ] );
+		expect( highlights( bothClose ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: gallery',
+				'tok-typeName: p',
+			] )
+		);
+	} );
+
+	it( 'parses shortcode attributes delimited by the same curly quote', () => {
+		expect( shortcodeNodes( `[gallery title=”тест”]` ) ).toEqual( [
+			'OpenTag [gallery title=”тест”]',
+		] );
+		expect( shortcodeNodes( `[gallery title=“тест”]` ) ).toEqual( [
+			'OpenTag [gallery title=“тест”]',
+		] );
+	} );
+
 	it( 'keeps page-builder self-closing divs from nesting the rest of the document', () => {
 		const text = `<div class="wrap">
   <div class="empty" data-bg="1" />

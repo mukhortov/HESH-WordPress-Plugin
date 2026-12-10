@@ -91,13 +91,14 @@ export function ensureParsed( view: EditorView ): void {
 	if ( ! doc.length ) {
 		return;
 	}
+	// Always aim at least ~100k (or the whole doc), even when the view is not
+	// laid out yet (viewport.to === 0). Checking only the viewport made the
+	// first createEditor call a no-op and left large posts plain until measure.
 	const target = Math.min(
 		doc.length,
 		Math.max( view.viewport.to + 50000, 100000 )
 	);
-	if (
-		syntaxTreeAvailable( view.state, Math.min( target, view.viewport.to ) )
-	) {
+	if ( syntaxTreeAvailable( view.state, target ) ) {
 		return;
 	}
 	forceParsing( view, target, 500 );

@@ -56,7 +56,9 @@ const quoteClose: Record< number, number > = {
 
 const isQuote = ( ch: number ) => quoteClose[ ch ] !== undefined;
 
-const closingQuote = ( open: number ) => quoteClose[ open ] ?? open;
+// Paired closer (“…”) or the same character again (”…”), which pastes often use.
+const isClosingQuote = ( open: number, ch: number ) =>
+	ch === open || ch === ( quoteClose[ open ] ?? open );
 
 // Letters in any script (Cyrillic, Greek, …). ASCII-only matching made the
 // HTML skipper miss tags and shortcode names around non-Latin text (#121).
@@ -147,9 +149,9 @@ function shortcodeEnd( input: InputStream, offset: number ): number {
 			return i + 2;
 		}
 		if ( isQuote( ch ) ) {
-			const endQuote = closingQuote( ch );
+			const openQuote = ch;
 			let close = i + 1;
-			while ( input.peek( close ) !== endQuote ) {
+			while ( ! isClosingQuote( openQuote, input.peek( close ) ) ) {
 				if ( input.peek( close ) < 0 || close >= limit ) {
 					return -1;
 				}
@@ -249,11 +251,11 @@ function skipHtml( input: InputStream, offset: number ): number {
 			break;
 		}
 		if ( isQuote( ch ) ) {
-			const endQuote = closingQuote( ch );
+			const openQuote = ch;
 			let close = i + 1;
 			while (
 				input.peek( close ) >= 0 &&
-				input.peek( close ) !== endQuote
+				! isClosingQuote( openQuote, input.peek( close ) )
 			) {
 				close++;
 			}
@@ -347,10 +349,10 @@ export const tagWords = new ExternalTokenizer(
 			if ( ! stack.canShift( QuotedValue ) ) {
 				return;
 			}
-			const endQuote = closingQuote( ch );
+			const openQuote = ch;
 			let i = 1;
 			let hasBracket = false;
-			for ( ; input.peek( i ) !== endQuote; i++ ) {
+			for ( ; ! isClosingQuote( openQuote, input.peek( i ) ); i++ ) {
 				const inner = input.peek( i );
 				if ( inner < 0 ) {
 					return;
