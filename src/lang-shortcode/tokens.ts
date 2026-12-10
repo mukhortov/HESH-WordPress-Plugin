@@ -54,11 +54,35 @@ const quoteClose: Record< number, number > = {
 	0x00bb: 0x00ab, // » «
 };
 
+const isAsciiQuote = ( ch: number ) =>
+	ch === Ch.DoubleQuote || ch === Ch.SingleQuote;
+
 const isQuote = ( ch: number ) => quoteClose[ ch ] !== undefined;
 
 // Paired closer (“…”) or the same character again (”…”), which pastes often use.
 const isClosingQuote = ( open: number, ch: number ) =>
 	ch === open || ch === ( quoteClose[ open ] ?? open );
+
+/**
+ * Typographic quotes only open an attribute value after `=` (optional spaces).
+ * Mid-value apostrophes like `don’t` must stay ordinary text (#121 follow-up).
+ * @param input
+ * @param offset
+ */
+const opensQuotedValue = ( input: InputStream, offset: number ): boolean => {
+	const ch = input.peek( offset );
+	if ( ! isQuote( ch ) ) {
+		return false;
+	}
+	if ( isAsciiQuote( ch ) ) {
+		return true;
+	}
+	let i = offset - 1;
+	while ( i >= 0 && isSpace( input.peek( i ) ) ) {
+		i--;
+	}
+	return i >= 0 && input.peek( i ) === Ch.Equals;
+};
 
 // Letters in any script (Cyrillic, Greek, …). ASCII-only matching made the
 // HTML skipper miss tags and shortcode names around non-Latin text (#121).
@@ -78,7 +102,8 @@ const lowerCase = ( ch: number ) => ( ch >= 65 && ch <= 90 ? ch + 32 : ch );
 // a word is anything up to a space, quote, `=`, bracket or the `/]` that self-closes the tag
 function isWordChar( input: InputStream, offset: number ): boolean {
 	const ch = input.peek( offset );
-	if ( ch < 0 || isSpace( ch ) || isQuote( ch ) ) {
+	// ASCII quotes end unquoted words; typographic ones do not (apostrophes).
+	if ( ch < 0 || isSpace( ch ) || isAsciiQuote( ch ) ) {
 		return false;
 	}
 	if ( ch === Ch.Equals || ch === Ch.OpenBracket || ch === Ch.CloseBracket ) {
@@ -148,7 +173,7 @@ function shortcodeEnd( input: InputStream, offset: number ): number {
 		if ( ch === Ch.Slash && input.peek( i + 1 ) === Ch.CloseBracket ) {
 			return i + 2;
 		}
-		if ( isQuote( ch ) ) {
+		if ( opensQuotedValue( input, i ) ) {
 			const openQuote = ch;
 			let close = i + 1;
 			while ( ! isClosingQuote( openQuote, input.peek( close ) ) ) {
@@ -250,7 +275,7 @@ function skipHtml( input: InputStream, offset: number ): number {
 			i++;
 			break;
 		}
-		if ( isQuote( ch ) ) {
+		if ( opensQuotedValue( input, i ) ) {
 			const openQuote = ch;
 			let close = i + 1;
 			while (

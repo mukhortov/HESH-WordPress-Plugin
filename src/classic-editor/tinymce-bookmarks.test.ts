@@ -33,4 +33,25 @@ describe( 'tinymce bookmarks', () => {
 			'<p>A</p><span class="mce_SELRES_start" data-mce-type="bookmark">SELRES_0.123</span><p>B</p>';
 		expect( stripTinymceBookmarks( marked ) ).toBe( '<p>A</p><p>B</p>' );
 	} );
+
+	it( 'does not strip spans that only mention the class in data-class', () => {
+		const keep =
+			'<span class="note" data-class="mce_SELRES_start">Keep me</span>';
+		expect( hasTinymceBookmarks( keep ) ).toBe( false );
+		expect( stripTinymceBookmarks( keep ) ).toBe( keep );
+	} );
+
+	it( 'does not strip prefixed or suffixed lookalike class tokens', () => {
+		const keep =
+			'<span class="custom-mce_SELRES_start-note">Keep me</span>';
+		expect( hasTinymceBookmarks( keep ) ).toBe( false );
+		expect( stripTinymceBookmarks( keep ) ).toBe( keep );
+	} );
+
+	it( 'stays linear on unfinished span openers', () => {
+		const malformed = '<span '.repeat( 8000 ) + '<p>ok</p>';
+		const startMs = Date.now();
+		expect( stripTinymceBookmarks( malformed ) ).toBe( malformed );
+		expect( Date.now() - startMs ).toBeLessThan( 200 );
+	} );
 } );

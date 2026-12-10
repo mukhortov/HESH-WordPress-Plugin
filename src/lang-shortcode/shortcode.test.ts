@@ -319,6 +319,20 @@ describe( 'shortcode parser edge cases', () => {
 		] );
 	} );
 
+	it( 'keeps typographic apostrophes inside unquoted values as text', () => {
+		expect( shortcodeNodes( `[gallery title=don’t]` ) ).toEqual( [
+			'OpenTag [gallery title=don’t]',
+		] );
+		const html = `<div title=don’t></div>[gallery]<p>После</p>`;
+		expect( shortcodeNodes( html ) ).toEqual( [ 'OpenTag [gallery]' ] );
+		expect( highlights( html ) ).toEqual(
+			expect.arrayContaining( [
+				'tok-typeName: gallery',
+				'tok-typeName: p',
+			] )
+		);
+	} );
+
 	it( 'keeps page-builder self-closing divs from nesting the rest of the document', () => {
 		const text = `<div class="wrap">
   <div class="empty" data-bg="1" />

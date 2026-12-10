@@ -6,7 +6,11 @@ import { __ } from '@wordpress/i18n';
 import { keymap, showPanel, EditorView } from '@codemirror/view';
 import { EditorSelection, Prec } from '@codemirror/state';
 import { searchPanelOpen } from '@codemirror/search';
-import { createEditor, type Editor } from '../editor/editor';
+import {
+	createEditor,
+	scheduleEnsureParsed,
+	type Editor,
+} from '../editor/editor';
 import { minimalChange } from '../editor/diff';
 import {
 	rememberSelection,
@@ -312,7 +316,7 @@ async function start(): Promise< void > {
 		layout();
 		view.requestMeasure( {
 			read() {},
-			write: () => editor!.ensureParsed(),
+			write: () => scheduleEnsureParsed( view, { refresh: true } ),
 		} );
 	} catch ( error ) {
 		// leave core's textarea as it was

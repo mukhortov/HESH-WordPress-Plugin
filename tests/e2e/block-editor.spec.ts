@@ -228,13 +228,28 @@ test.describe( 'block editor Code Editor', () => {
 
 		// Edit template and come back without leaving code view. WordPress 7
 		// keeps the same textarea for the post and its template.
-		await page.evaluate( () =>
-			wp.data
-				.dispatch( 'core/edit-post' )
-				.openGeneralSidebar( 'edit-post/document' )
+		// Navigate via the editor API — the Document sidebar "Template options"
+		// control is flaky / renamed on wp-latest and times out in CI.
+		const templateId = await (
+			await page.waitForFunction(
+				() =>
+					wp.data.select( 'core/editor' ).getCurrentTemplateId?.() ??
+					// WordPress 6.5
+					wp.data.select( 'core/edit-post' ).getEditedPostTemplate()
+						?.id
+			)
+		).jsonValue();
+		await page.evaluate(
+			( id ) =>
+				wp.data
+					.select( 'core/editor' )
+					.getEditorSettings()
+					.onNavigateToEntityRecord( {
+						postId: id,
+						postType: 'wp_template',
+					} ),
+			templateId
 		);
-		await page.getByRole( 'button', { name: 'Template options' } ).click();
-		await page.getByRole( 'menuitem', { name: 'Edit template' } ).click();
 		await expect
 			.poll( () =>
 				page.evaluate( () =>
@@ -245,10 +260,17 @@ test.describe( 'block editor Code Editor', () => {
 		await expect( codeMirror( page, editor ) ).toContainText(
 			'wp:template-part'
 		);
-		await page
-			.getByRole( 'button', { name: /^(Back|Go back)/ } )
-			.first()
-			.click();
+		await page.evaluate(
+			( id ) =>
+				wp.data
+					.select( 'core/editor' )
+					.getEditorSettings()
+					.onNavigateToEntityRecord( {
+						postId: id,
+						postType: 'post',
+					} ),
+			postId
+		);
 		await expect
 			.poll( () =>
 				page.evaluate( () =>
