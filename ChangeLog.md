@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.1
+
+Fixes the highlighting regressions reported after 3.0.0.
+* Non-Latin text and typographic quotes ([#121](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/121)): highlighting no longer stops after Cyrillic, Greek or other non-Latin characters. Typographic quotes (`“”`, `‘’`, `«»`) open an attribute value only after `=`, so apostrophes in words like `don’t` stay text.
+* Page builder markup ([#123](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123)): non-void elements written as self-closing (`<div />`) no longer break the tag structure for the rest of the document, and bracketed numbers like `[0]` are not read as shortcodes.
+* Uncoloured code: CodeMirror's incremental parser could leave part of the document unparsed on first paint, after a settings change (such as _Auto-close HTML tags_) reconfigured the editor, or while editing. The editor now makes sure the visible range is parsed in each of these cases.
+* Classic editor: TinyMCE selection bookmarks (`mce_SELRES_start` / `mce_SELRES_end` spans) are stripped when the Text tab reads the content, with a linear, quote-aware scan.
+* Tested with WordPress 7.2.
+
 ## 3.0.0
 
 **Upgrading from 2.x.** 3.0 is a rewrite on CodeMirror 6. Each user's settings carry over the first time they open a post or page for editing, with these changes:

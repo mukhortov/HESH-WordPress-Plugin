@@ -5,7 +5,7 @@ Tags: syntax highlighter, codemirror, text editor, code highlighter, code colori
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.0
+Stable tag: 3.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -121,6 +121,13 @@ Current versions of Chrome, Edge, Firefox and Safari. Internet Explorer is not s
 
 
 == Changelog ==
+
+= 3.0.1 =
+* Fixed: highlighting stopped after Cyrillic, Greek or other non-Latin text, and after typographic quotes like “…” and «…» ([#121](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/121)).
+* Fixed: highlighting broke on page builder markup that writes elements as self-closing (`<div />`), and on large posts parts of the code stayed uncoloured until edited ([#123](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123)).
+* Fixed: highlighting went missing after changing a setting such as _Auto-close HTML tags_, or while editing, until the page was reloaded.
+* Fixed: TinyMCE selection markers could show up in the Text tab after switching from the Visual tab.
+* Tested with WordPress 7.2.
 
 = 3.0.0 =
 * Rewritten in TypeScript on CodeMirror 6. Shortcodes, HTML, CSS and JavaScript are highlighted by proper parsers.
@@ -382,6 +389,9 @@ Initial release.
 5. In the block editor, open the Code Editor from the Options menu, or press Ctrl+Shift+Alt+M (Cmd+Shift+Option+M on a Mac). Blocks in the visual editor are not highlighted.
 
 == Upgrade Notice ==
+
+= 3.0.1 =
+Fixes highlighting that broke in 3.0 on non-Latin text and typographic quotes, on page builder markup, and after changing settings or editing.
 
 = 3.0.0 =
 A rewrite on CodeMirror 6. Your settings carry over, but Sublime Text key bindings become VS Code ones, removed themes switch to a similar light or dark one, and the Theme & Plugin file editors use WordPress's own code editor again. Going back to 2.x afterwards resets your settings.
