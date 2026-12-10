@@ -12,7 +12,8 @@ import {
 } from '@codemirror/language';
 import { highlightTree, classHighlighter } from '@lezer/highlight';
 import { wordpressPost } from '../lang-shortcode';
-import { ensureParsed, editorParseExtensions } from './editor';
+import { defaultSettings } from '../settings/settings';
+import { createEditor, ensureParsed, editorParseExtensions } from './editor';
 
 function mount(
 	doc: string,
@@ -107,6 +108,35 @@ describe( 'ensureParsed', () => {
 		} finally {
 			view.destroy();
 			view.dom.remove();
+		}
+	} );
+
+	it( 'keeps markup highlightable after Auto-close HTML tags toggles language', async () => {
+		const doc = stressDoc();
+		const parent = document.createElement( 'div' );
+		document.body.appendChild( parent );
+		parent.style.height = '600px';
+		parent.style.width = '800px';
+		const editor = await createEditor( {
+			parent,
+			doc,
+			settings: { ...defaultSettings, autoCloseTags: false },
+		} );
+		try {
+			expect( unhighlightedMarkup( editor.view ) ).toBe( 0 );
+			await editor.applySettings( {
+				...defaultSettings,
+				autoCloseTags: true,
+			} );
+			expect( unhighlightedMarkup( editor.view ) ).toBe( 0 );
+			await editor.applySettings( {
+				...defaultSettings,
+				autoCloseTags: false,
+			} );
+			expect( unhighlightedMarkup( editor.view ) ).toBe( 0 );
+		} finally {
+			editor.destroy();
+			parent.remove();
 		}
 	} );
 } );

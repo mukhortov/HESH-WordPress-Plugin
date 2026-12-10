@@ -584,16 +584,25 @@ export async function createEditor(
 					return;
 				}
 				const nextParts = parts( next, nextLoaded );
-				const effects: StateEffect< unknown >[] = [
+				const partsChanged = [
 					...new Set(
 						changed.map( ( key ) => partsForSetting[ key ] )
 					),
-				].map( ( part ) =>
-					compartments[ part ].reconfigure( nextParts[ part ] )
+				];
+				const effects: StateEffect< unknown >[] = partsChanged.map(
+					( part ) =>
+						compartments[ part ].reconfigure( nextParts[ part ] )
 				);
 				settings = next;
 				loaded = nextLoaded;
 				view.dispatch( { effects } );
+				// Reconfiguring the language compartment rebuilds LanguageState
+				// from InitViewport (~3k), which can leave a hollow parseMixed
+				// tree (same class as the post 3/12 white holes). Auto-close
+				// HTML tags toggles language — reparse before paint settles.
+				if ( partsChanged.includes( 'language' ) ) {
+					ensureParsed( view, { refresh: true } );
+				}
 			} catch ( error ) {
 				warn( 'the settings could not be applied', error );
 			}
