@@ -56,9 +56,9 @@ export function updateSettings( changes: Partial< Settings > ): void {
 
 function request( settings: Settings, keepalive = false ): Promise< unknown > {
 	return apiFetch( {
-		path: '/wp/v2/users/me',
+		url: getConfig().saveUrl,
 		method: 'POST',
-		data: { meta: { hesh_settings: settings } },
+		body: new URLSearchParams( { settings: JSON.stringify( settings ) } ),
 		keepalive,
 	} );
 }

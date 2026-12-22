@@ -9,11 +9,11 @@ interface WordPressGlobal {
 		) => Record< string, ( ...args: unknown[] ) => any >;
 		subscribe: ( listener: () => void ) => () => void;
 	};
-	apiFetch: < T = unknown >( options: {
+	apiFetch: ( < T = unknown >( options: {
 		path: string;
 		method?: string;
 		data?: unknown;
-	} ) => Promise< T >;
+	} ) => Promise< T > ) & { nonceMiddleware?: { nonce: string } };
 }
 
 declare const wp: WordPressGlobal;

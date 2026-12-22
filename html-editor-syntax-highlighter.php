@@ -26,6 +26,7 @@ require_once HESH_DIR . 'includes/class-hesh-assets.php';
 
 add_action( 'rest_api_init', array( 'HESH_Settings', 'register' ) );
 add_action( 'admin_init', array( 'HESH_Settings', 'register' ) );
+add_action( 'wp_ajax_' . HESH_Settings::SAVE_ACTION, array( 'HESH_Settings', 'ajax_save' ) );
 
 if ( is_admin() ) {
 	add_action( 'admin_enqueue_scripts', array( 'HESH_Assets', 'enqueue' ) );
