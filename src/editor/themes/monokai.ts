@@ -40,6 +40,11 @@ const theme = EditorView.theme(
 			textDecoration: 'underline',
 			backgroundColor: 'rgba(0, 255, 175, 0.2)',
 		},
+		// pink on the green is hard to read, and the highlighted code is in an
+		// element of its own, with its own colour
+		'&.cm-focused .cm-matchingBracket *': {
+			color: '#ffffff !important',
+		},
 		'.cm-selectionMatch': { backgroundColor: 'rgba(0, 255, 175, 0.2)' },
 	},
 	{ dark: true }

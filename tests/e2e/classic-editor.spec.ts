@@ -1043,6 +1043,10 @@ test.describe( 'Classic editor Text tab', () => {
 					'background-color',
 					'rgba(0, 255, 175, 0.2)'
 				);
+				await expect( tag.locator( 'span' ) ).toHaveCSS(
+					'color',
+					'rgb(255, 255, 255)'
+				);
 			}
 		}
 	} );
