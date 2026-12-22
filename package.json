@@ -1,6 +1,6 @@
 {
 	"name": "html-editor-syntax-highlighter",
-	"version": "3.0.1",
+	"version": "3.0.2",
 	"private": true,
 	"description": "Syntax Highlighting in WordPress HTML Editor",
 	"license": "GPL-2.0-or-later",
@@ -61,7 +61,6 @@
 		"@uiw/codemirror-theme-github": "^4.25.12",
 		"@uiw/codemirror-theme-gruvbox-dark": "^4.25.12",
 		"@uiw/codemirror-theme-material": "^4.25.12",
-		"@uiw/codemirror-theme-monokai": "^4.25.12",
 		"@uiw/codemirror-theme-nord": "^4.25.12",
 		"@uiw/codemirror-theme-solarized": "^4.25.12"
 	},

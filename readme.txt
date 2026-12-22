@@ -5,7 +5,7 @@ Tags: syntax highlighter, codemirror, text editor, code highlighter, code colori
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.1
+Stable tag: 3.0.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -121,6 +121,12 @@ Current versions of Chrome, Edge, Firefox and Safari. Internet Explorer is not s
 
 
 == Changelog ==
+
+= 3.0.2 =
+* Fixed: changing the theme or another setting could fail with _Your settings could not be saved_, when WordPress or another plugin refused an update of the user's profile ([#123](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123)).
+* Fixed: the _Monokai_ theme has its 2.x colours again. Version 3.0 had replaced it with a different theme of the same name. A few details, like the code in `style` attributes, still differ.
+* Fixed: the _Default_ theme colours attribute names and the brackets of tags again.
+* Fixed: the _WordPress_ theme highlights matching brackets and tags again, not only underlines them, and colours CSS colours like `#fff`.
 
 = 3.0.1 =
 * Fixed: highlighting stopped after Cyrillic, Greek or other non-Latin text, and after typographic quotes like “…” and «…» ([#121](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/121)).
@@ -389,6 +395,9 @@ Initial release.
 5. In the block editor, open the Code Editor from the Options menu, or press Ctrl+Shift+Alt+M (Cmd+Shift+Option+M on a Mac). Blocks in the visual editor are not highlighted.
 
 == Upgrade Notice ==
+
+= 3.0.2 =
+Fixes settings that could not be saved for some users. Brings back the 2.x colours of the Monokai theme, except for a few details, and the attribute and bracket colours of the Default theme.
 
 = 3.0.1 =
 Fixes highlighting that broke in 3.0 on non-Latin text and typographic quotes, on page builder markup, and after changing settings or editing.

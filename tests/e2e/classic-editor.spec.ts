@@ -3,7 +3,9 @@ import {
 	acceptDialogs,
 	codeMirror,
 	codeMirrorText,
+	getState,
 	saveSettings,
+	tokenColor,
 } from './helpers';
 
 // pages use the Classic editor on the test site, see mu-plugins/hesh-e2e.php
@@ -968,6 +970,28 @@ test.describe( 'Classic editor Text tab', () => {
 		expect( layout ).toEqual( { direction: 'ltr', gutterOnTheLeft: true } );
 	} );
 
+	// https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123
+	test( 'saves the theme on a site that refuses changes to the user', async ( {
+		page,
+	} ) => {
+		await page.setExtraHTTPHeaders( { 'X-Hesh-E2e-Lockdown': '1' } );
+		await openClassicEditor( page );
+		// a nonce that ran out, on a page left open, is renewed
+		await page.evaluate( () => {
+			wp.apiFetch.nonceMiddleware!.nonce = 'expired';
+		} );
+		await page
+			.getByRole( 'button', { name: 'Code editor settings' } )
+			.click();
+		await page.getByLabel( 'Theme' ).selectOption( 'nord' );
+		await expect
+			.poll( async () => ( await getState( page ) ).meta.hesh_settings )
+			.toMatchObject( { theme: 'nord' } );
+		await expect(
+			page.getByText( 'Your settings could not be saved.' )
+		).toHaveCount( 0 );
+	} );
+
 	test( 'shows the cursor clearly in the Eclipse and Solarized Dark themes', async ( {
 		page,
 	} ) => {
@@ -989,6 +1013,54 @@ test.describe( 'Classic editor Text tab', () => {
 						)
 				)
 				.toBe( caret );
+		}
+	} );
+
+	test( 'highlights both tags of an element in the WordPress and Monokai themes', async ( {
+		page,
+	} ) => {
+		for ( const [ theme, attribute ] of [
+			[ 'wordpress', 'rgb(116, 212, 250)' ],
+			[ 'monokai', 'rgb(166, 226, 46)' ],
+		] ) {
+			await saveSettings( page, { theme, matchBrackets: true } );
+			await openClassicEditor( page );
+			await codeMirror( page, editor ).fill(
+				'<section class="intro">Text</section>'
+			);
+			expect( await tokenColor( page, editor, 'class' ) ).toBe(
+				attribute
+			);
+			// the cursor goes inside the opening tag's name, past the bracket
+			await page.keyboard.press( 'ControlOrMeta+Home' );
+			await page.keyboard.press( 'Home' );
+			await page.keyboard.press( 'ArrowRight' );
+			await page.keyboard.press( 'ArrowRight' );
+			const matching = page.locator( `${ editor } .cm-matchingBracket` );
+			await expect( matching ).toHaveText( [ 'section', 'section' ] );
+			for ( const tag of await matching.all() ) {
+				await expect( tag ).toHaveCSS(
+					'background-color',
+					'rgba(0, 255, 175, 0.2)'
+				);
+				await expect( tag.locator( 'span' ) ).toHaveCSS(
+					'color',
+					'rgb(255, 255, 255)'
+				);
+			}
+			// brackets in text have no highlighting of their own
+			await codeMirror( page, editor ).fill( '<p>(text)</p>' );
+			await page.keyboard.press( 'Home' );
+			for ( let i = 0; i < '<p>('.length; i++ ) {
+				await page.keyboard.press( 'ArrowRight' );
+			}
+			await expect( matching ).toHaveText( [ '(', ')' ] );
+			for ( const bracket of await matching.all() ) {
+				await expect( bracket ).toHaveCSS(
+					'color',
+					'rgb(255, 255, 255)'
+				);
+			}
 		}
 	} );
 } );

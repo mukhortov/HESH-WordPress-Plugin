@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const apiFetch = vi.fn();
 vi.mock( '@wordpress/api-fetch', () => ( { default: apiFetch } ) );
 
+const saveUrl = '/wp-admin/admin-ajax.php?action=hesh_save_settings';
+
 let pagehide: () => void;
 
 // the store reads window.heshConfig and listens for pagehide when it loads
 async function loadStore() {
 	vi.resetModules();
 	vi.stubGlobal( 'window', {
-		heshConfig: { settings: { theme: 'wordpress' }, postId: 1 },
+		heshConfig: { settings: { theme: 'wordpress' }, saveUrl, postId: 1 },
 		addEventListener: ( type: string, listener: () => void ) => {
 			if ( type === 'pagehide' ) {
 				pagehide = listener;
@@ -21,7 +23,7 @@ async function loadStore() {
 
 const sentThemes = () =>
 	apiFetch.mock.calls.map(
-		( [ options ] ) => options.data.meta.hesh_settings.theme
+		( [ options ] ) => JSON.parse( options.body.get( 'settings' ) ).theme
 	);
 
 describe( 'settings store', () => {
@@ -76,7 +78,7 @@ describe( 'settings store', () => {
 		pagehide();
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		expect( apiFetch.mock.calls[ 0 ][ 0 ] ).toMatchObject( {
-			path: '/wp/v2/users/me',
+			url: saveUrl,
 			method: 'POST',
 			keepalive: true,
 		} );
