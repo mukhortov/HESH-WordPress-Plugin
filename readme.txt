@@ -124,7 +124,7 @@ Current versions of Chrome, Edge, Firefox and Safari. Internet Explorer is not s
 
 = 3.0.2 =
 * Fixed: changing the theme or another setting could fail with _Your settings could not be saved_, when WordPress or another plugin refused an update of the user's profile ([#123](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123)).
-* Fixed: the _Monokai_ theme has its 2.x colours again. Version 3.0 had replaced it with a different theme of the same name.
+* Fixed: the _Monokai_ theme has its 2.x colours again. Version 3.0 had replaced it with a different theme of the same name. A few details, like the code in `style` attributes, still differ.
 * Fixed: the _Default_ theme colours attribute names and the brackets of tags again.
 * Fixed: the _WordPress_ theme highlights matching brackets and tags again, not only underlines them, and colours CSS colours like `#fff`.
 
@@ -397,7 +397,7 @@ Initial release.
 == Upgrade Notice ==
 
 = 3.0.2 =
-Fixes settings that could not be saved for some users. Brings back the 2.x colours of the Monokai theme, and the attribute and bracket colours of the Default theme.
+Fixes settings that could not be saved for some users. Brings back the 2.x colours of the Monokai theme, except for a few details, and the attribute and bracket colours of the Default theme.
 
 = 3.0.1 =
 Fixes highlighting that broke in 3.0 on non-Latin text and typographic quotes, on page builder markup, and after changing settings or editing.

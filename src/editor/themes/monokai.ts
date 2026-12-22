@@ -36,12 +36,13 @@ const theme = EditorView.theme(
 		'.cm-activeLine, .cm-activeLineGutter': {
 			backgroundColor: 'rgba(255, 255, 255, 0.07)',
 		},
+		// pink on the green is hard to read
 		'&.cm-focused .cm-matchingBracket': {
+			color: '#ffffff',
 			textDecoration: 'underline',
 			backgroundColor: 'rgba(0, 255, 175, 0.2)',
 		},
-		// pink on the green is hard to read, and the highlighted code is in an
-		// element of its own, with its own colour
+		// highlighted code is in an element of its own, with its own colour
 		'&.cm-focused .cm-matchingBracket *': {
 			color: '#ffffff !important',
 		},

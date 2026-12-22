@@ -38,11 +38,12 @@ const theme = EditorView.theme(
 		},
 		'.cm-activeLineGutter': { color: '#8aa3b5' },
 		'&.cm-focused .cm-matchingBracket': {
+			color: '#ffffff',
 			textDecoration: 'underline',
 			// the 2.x highlight: an underline alone is hard to spot
 			backgroundColor: 'rgba(0, 255, 175, 0.2)',
 		},
-		// the highlighted code is in an element of its own, with its own colour
+		// highlighted code is in an element of its own, with its own colour
 		'&.cm-focused .cm-matchingBracket *': {
 			color: '#ffffff !important',
 		},

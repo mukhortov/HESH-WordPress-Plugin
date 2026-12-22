@@ -1048,6 +1048,19 @@ test.describe( 'Classic editor Text tab', () => {
 					'rgb(255, 255, 255)'
 				);
 			}
+			// brackets in text have no highlighting of their own
+			await codeMirror( page, editor ).fill( '<p>(text)</p>' );
+			await page.keyboard.press( 'Home' );
+			for ( let i = 0; i < '<p>('.length; i++ ) {
+				await page.keyboard.press( 'ArrowRight' );
+			}
+			await expect( matching ).toHaveText( [ '(', ')' ] );
+			for ( const bracket of await matching.all() ) {
+				await expect( bracket ).toHaveCSS(
+					'color',
+					'rgb(255, 255, 255)'
+				);
+			}
 		}
 	} );
 } );
