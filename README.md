@@ -26,7 +26,7 @@ An earlier v3 experiment based on the Monaco editor ([WPcode](https://github.com
 - 13 themes instead of 69. Settings that used a removed theme move to its closest match, or to `wordpress` (dark themes) or `default` (light themes).
 - _VS Code_ key bindings replace _Sublime Text_. _Vim_ and _Emacs_ are still there. Themes and key bindings load only when used.
 - _Match brackets_ also highlights matching HTML tags, so _Match tags_ is gone. CodeMirror 6 uses the browser's scrollbars, so _Show scrollbars_ is gone.
-- Settings are stored in one `hesh_settings` user meta, saved through the REST API. The 2.x `hesh_*` user meta moves into it the first time each user opens a post for editing.
+- Settings are stored in one `hesh_settings` user meta, saved through `admin-ajax.php`. The 2.x `hesh_*` user meta moves into it the first time each user opens a post for editing.
 
 ---
 

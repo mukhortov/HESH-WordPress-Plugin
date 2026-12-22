@@ -2,7 +2,8 @@
 
 ## 3.0.2
 
-Brings back 2.x colours that 3.0 changed without saying so.
+Fixes settings that could not be saved, and brings back 2.x colours that 3.0 changed without saying so.
+* Settings ([#123](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123)): changing the theme or another setting could fail with _Your settings could not be saved_. 3.0 saved them through `/wp/v2/users/me`, which updates the whole user, so it failed when WordPress or another plugin refused anything else about the user, or blocked that address. They are now saved on their own through `admin-ajax.php`, like in 2.x.
 * _Monokai_ has its 2.x colours again. 3.0 replaced the theme with a different one of the same name, which gave most of the code another colour.
 * _Default_: attribute names and the brackets of tags are coloured again, they were plain text in 3.0. Tag names and entities have their 2.x colours too.
 * _WordPress_: matching brackets and tags are highlighted like in 2.x, not only underlined, and CSS colours like `#fff` are coloured again.
