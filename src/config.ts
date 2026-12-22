@@ -2,6 +2,8 @@
 export interface Config {
 	/** The user's `hesh_settings` meta, merged with the defaults. */
 	settings: unknown;
+	/** Where the settings are saved, see HESH_Settings::ajax_save(). */
+	saveUrl: string;
 	postId: number;
 }
 
@@ -12,5 +14,5 @@ declare global {
 }
 
 export function getConfig(): Config {
-	return window.heshConfig ?? { settings: {}, postId: 0 };
+	return window.heshConfig ?? { settings: {}, saveUrl: '', postId: 0 };
 }

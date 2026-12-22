@@ -28,7 +28,7 @@ export function getState( page: Page ): Promise< TestState > {
 	);
 }
 
-// Saves settings the way the settings panel does.
+// Saves settings through the REST API, from any admin screen.
 export async function saveSettings(
 	page: Page,
 	settings: Record< string, unknown >

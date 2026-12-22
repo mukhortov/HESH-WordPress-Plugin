@@ -3,6 +3,7 @@ import {
 	acceptDialogs,
 	codeMirror,
 	codeMirrorText,
+	getState,
 	saveSettings,
 } from './helpers';
 
@@ -966,6 +967,28 @@ test.describe( 'Classic editor Text tab', () => {
 			};
 		} );
 		expect( layout ).toEqual( { direction: 'ltr', gutterOnTheLeft: true } );
+	} );
+
+	// https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123
+	test( 'saves the theme on a site that refuses changes to the user', async ( {
+		page,
+	} ) => {
+		await page.setExtraHTTPHeaders( { 'X-Hesh-E2e-Lockdown': '1' } );
+		await openClassicEditor( page );
+		// a nonce that ran out, on a page left open, is renewed
+		await page.evaluate( () => {
+			wp.apiFetch.nonceMiddleware!.nonce = 'expired';
+		} );
+		await page
+			.getByRole( 'button', { name: 'Code editor settings' } )
+			.click();
+		await page.getByLabel( 'Theme' ).selectOption( 'nord' );
+		await expect
+			.poll( async () => ( await getState( page ) ).meta.hesh_settings )
+			.toMatchObject( { theme: 'nord' } );
+		await expect(
+			page.getByText( 'Your settings could not be saved.' )
+		).toHaveCount( 0 );
 	} );
 
 	test( 'shows the cursor clearly in the Eclipse and Solarized Dark themes', async ( {

@@ -59,6 +59,29 @@ add_action(
 	}
 );
 
+// With an `X-Hesh-E2e-Lockdown` header, a site locked down by a security plugin:
+// the admin's username is on the forbidden list, which makes WordPress refuse any
+// update of that user, and the REST API has no users endpoints.
+if ( isset( $_SERVER['HTTP_X_HESH_E2E_LOCKDOWN'] ) ) {
+	add_filter(
+		'illegal_user_logins',
+		function () {
+			return array( 'admin' );
+		}
+	);
+	add_filter(
+		'rest_endpoints',
+		function ( $endpoints ) {
+			foreach ( array_keys( $endpoints ) as $route ) {
+				if ( 0 === strpos( $route, '/wp/v2/users' ) ) {
+					unset( $endpoints[ $route ] );
+				}
+			}
+			return $endpoints;
+		}
+	);
+}
+
 // Pages use the Classic editor, like with the Classic Editor plugin; posts use the block editor.
 add_filter(
 	'use_block_editor_for_post_type',

@@ -51,6 +51,7 @@ class HESH_Assets {
 		$post   = get_post();
 		$config = array(
 			'settings' => HESH_Settings::get( get_current_user_id() ),
+			'saveUrl'  => HESH_Settings::save_url(),
 			'postId'   => $post ? $post->ID : 0,
 		);
 		wp_add_inline_script( $handle, 'window.heshConfig = ' . wp_json_encode( $config ) . ';', 'before' );
