@@ -8,12 +8,17 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Registers the settings meta for the REST API, where the editor saves it
- * (`POST /wp/v2/users/me`), and moves 2.x settings into it.
+ * Registers the settings meta, saves what the settings panel sends, and moves
+ * 2.x settings into the meta.
  */
 class HESH_Settings {
 
 	const META_KEY = 'hesh_settings';
+
+	/**
+	 * The admin-ajax.php action the settings panel saves with.
+	 */
+	const SAVE_ACTION = 'hesh_save_settings';
 
 	/**
 	 * Settings 2.x kept in one user meta each, `hesh_<name>`.
@@ -148,6 +153,46 @@ class HESH_Settings {
 	 */
 	public static function can_edit( $allowed, $meta_key, $object_id ) {
 		return current_user_can( 'edit_user', $object_id );
+	}
+
+	/**
+	 * Address the settings panel saves to.
+	 *
+	 * @return string
+	 */
+	public static function save_url() {
+		return add_query_arg( 'action', self::SAVE_ACTION, admin_url( 'admin-ajax.php', 'relative' ) );
+	}
+
+	/**
+	 * Saves the current user's settings, on `wp_ajax_hesh_save_settings`.
+	 *
+	 * Not saved through `/wp/v2/users/me`: that updates the whole user, so it
+	 * fails when anything else about the user is refused (a username on the
+	 * `illegal_user_logins` list, for example), or when the site blocks the
+	 * users endpoint or the REST API.
+	 */
+	public static function ajax_save() {
+		// apiFetch sends the REST nonce, and gets a new one and tries again on this error code
+		$nonce = isset( $_SERVER['HTTP_X_WP_NONCE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_WP_NONCE'] ) ) : '';
+		if ( ! wp_verify_nonce( $nonce, 'wp_rest' ) ) {
+			wp_send_json( array( 'code' => 'rest_cookie_invalid_nonce' ), 403 );
+		}
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON, sanitize() checks every value
+		$settings = isset( $_POST['settings'] ) ? json_decode( wp_unslash( $_POST['settings'] ), true ) : null;
+		if ( ! is_array( $settings ) ) {
+			wp_send_json( array( 'code' => 'hesh_invalid_settings' ), 400 );
+		}
+
+		$user_id  = get_current_user_id();
+		$settings = self::sanitize( $settings );
+		update_user_meta( $user_id, self::META_KEY, $settings );
+		// update_user_meta() also returns false when nothing changed
+		if ( self::sanitize( get_user_meta( $user_id, self::META_KEY, true ) ) !== $settings ) {
+			wp_send_json( array( 'code' => 'hesh_not_saved' ), 500 );
+		}
+		wp_send_json( $settings );
 	}
 
 	/**
