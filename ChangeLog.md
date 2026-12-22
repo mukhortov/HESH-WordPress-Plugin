@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.0.2
+
+Brings back 2.x colours that 3.0 changed without saying so.
+* _Monokai_ has its 2.x colours again. 3.0 replaced the theme with a different one of the same name, which gave most of the code another colour.
+* _Default_: attribute names and the brackets of tags are coloured again, they were plain text in 3.0. Tag names and entities have their 2.x colours too.
+* _WordPress_: matching brackets and tags are highlighted like in 2.x, not only underlined, and CSS colours like `#fff` are coloured again.
+* The other themes keep their 3.0 colours in this version. Of these, Dracula, Nord, Eclipse, Gruvbox Dark, GitHub Light, Solarized Light and Material Dark differ from the 2.x themes they replaced.
+
 ## 3.0.1
 
 Fixes the highlighting regressions reported after 3.0.0.

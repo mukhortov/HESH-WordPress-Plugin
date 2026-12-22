@@ -74,9 +74,9 @@ export const themes: Record< ThemeId, ThemeInfo > = {
 		label: 'Monokai',
 		dark: true,
 		load: () =>
-			import(
-				/* webpackChunkName: "theme-monokai" */ '@uiw/codemirror-theme-monokai'
-			).then( ( m ) => m.monokai ),
+			import( /* webpackChunkName: "theme-monokai" */ './monokai' ).then(
+				( m ) => m.monokai
+			),
 	},
 	'material-dark': {
 		label: 'Material Dark',

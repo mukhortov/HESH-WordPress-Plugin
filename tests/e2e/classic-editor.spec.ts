@@ -4,6 +4,7 @@ import {
 	codeMirror,
 	codeMirrorText,
 	saveSettings,
+	tokenColor,
 } from './helpers';
 
 // pages use the Classic editor on the test site, see mu-plugins/hesh-e2e.php
@@ -989,6 +990,37 @@ test.describe( 'Classic editor Text tab', () => {
 						)
 				)
 				.toBe( caret );
+		}
+	} );
+
+	test( 'highlights both tags of an element in the WordPress and Monokai themes', async ( {
+		page,
+	} ) => {
+		for ( const [ theme, attribute ] of [
+			[ 'wordpress', 'rgb(116, 212, 250)' ],
+			[ 'monokai', 'rgb(166, 226, 46)' ],
+		] ) {
+			await saveSettings( page, { theme, matchBrackets: true } );
+			await openClassicEditor( page );
+			await codeMirror( page, editor ).fill(
+				'<section class="intro">Text</section>'
+			);
+			expect( await tokenColor( page, editor, 'class' ) ).toBe(
+				attribute
+			);
+			// the cursor goes inside the opening tag's name, past the bracket
+			await page.keyboard.press( 'ControlOrMeta+Home' );
+			await page.keyboard.press( 'Home' );
+			await page.keyboard.press( 'ArrowRight' );
+			await page.keyboard.press( 'ArrowRight' );
+			const matching = page.locator( `${ editor } .cm-matchingBracket` );
+			await expect( matching ).toHaveText( [ 'section', 'section' ] );
+			for ( const tag of await matching.all() ) {
+				await expect( tag ).toHaveCSS(
+					'background-color',
+					'rgba(0, 255, 175, 0.2)'
+				);
+			}
 		}
 	} );
 } );

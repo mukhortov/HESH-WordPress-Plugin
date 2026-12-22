@@ -40,7 +40,8 @@ const theme = EditorView.theme(
 		'&.cm-focused .cm-matchingBracket': {
 			color: '#ffffff !important',
 			textDecoration: 'underline',
-			backgroundColor: 'transparent',
+			// the 2.x highlight: an underline alone is hard to spot
+			backgroundColor: 'rgba(0, 255, 175, 0.2)',
 		},
 		'&.cm-focused .cm-nonmatchingBracket': { color: '#ec5f67' },
 		'.cm-selectionMatch': { backgroundColor: 'rgba(255, 255, 255, 0.08)' },
@@ -68,7 +69,10 @@ const highlightStyle = HighlightStyle.define( [
 		tag: [ t.standard( t.variableName ), t.definition( t.variableName ) ],
 		color: yellow,
 	},
-	{ tag: [ t.atom, t.bool, t.number, t.unit ], color: wpBlueBright },
+	{
+		tag: [ t.atom, t.bool, t.number, t.unit, t.color ],
+		color: wpBlueBright,
+	},
 	{ tag: [ t.string, t.attributeValue ], color: '#fa956d' },
 	{ tag: [ t.special( t.string ), t.regexp, t.escape ], color: teal },
 	{ tag: t.comment, color: comment },
