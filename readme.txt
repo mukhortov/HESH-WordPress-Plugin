@@ -5,7 +5,7 @@ Tags: syntax highlighter, codemirror, text editor, code highlighter, code colori
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.2
+Stable tag: 3.0.3
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -25,6 +25,7 @@ Add syntax highlighting to the Classic editor's Text (Code) tab and the block ed
 * Save your posts and pages by pressing `Ctrl+S` (`Cmd+S` on Mac)
 * Restores the cursor position after the page reloads
 * 13 themes and other settings, saved for each user
+* The theme also applies to the Theme & Plugin file editors
 * Fullscreen mode in the Classic editor: toggle with `F11`/`Esc`
 
 If you would like to contribute to this plugin, view the [github repo](https://github.com/mukhortov/HESH-WordPress-Plugin).
@@ -63,7 +64,9 @@ __Jump to line:__           `Ctrl+Alt+G` / `Cmd+Opt+G`
 
 = What happened to highlighting in the Theme & Plugin editors? =
 
-Since version 3.0 the Theme & Plugin file editors use WordPress's own code editor, which highlights your code and checks HTML, JavaScript and JSON files for errors. Switch it on or off with _Syntax Highlighting_ in your profile.
+Since version 3.0 the Theme & Plugin file editors use WordPress's own code editor, which highlights your code and checks HTML, JavaScript and JSON files for errors. Since version 3.0.3 it uses the theme you chose in this plugin's settings, which you open from the post editor. The other settings don't apply there.
+
+If your code isn't highlighted there, go to _Users_ > _Profile_ and make sure _Disable syntax highlighting when editing code_ is not ticked. Version 2.x ignored that option.
 
 
 = Why are p and br tags are being removed? =
@@ -121,6 +124,10 @@ Current versions of Chrome, Edge, Firefox and Safari. Internet Explorer is not s
 
 
 == Changelog ==
+
+= 3.0.3 =
+* The Theme & Plugin file editors use the theme you chose in the plugin's settings again. They are still WordPress's own code editor, and follow the _Syntax Highlighting_ option of your profile. Choose the _Default_ theme for WordPress's own colours.
+* Fixed: 2.x settings were lost if moving them to the new version failed.
 
 = 3.0.2 =
 * Fixed: changing the theme or another setting could fail with _Your settings could not be saved_, when WordPress or another plugin refused an update of the user's profile ([#123](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123)).
@@ -395,6 +402,9 @@ Initial release.
 5. In the block editor, open the Code Editor from the Options menu, or press Ctrl+Shift+Alt+M (Cmd+Shift+Option+M on a Mac). Blocks in the visual editor are not highlighted.
 
 == Upgrade Notice ==
+
+= 3.0.3 =
+Brings the plugin's themes back to the Theme & Plugin file editors.
 
 = 3.0.2 =
 Fixes settings that could not be saved for some users. Brings back the 2.x colours of the Monokai theme, except for a few details, and the attribute and bracket colours of the Default theme.
