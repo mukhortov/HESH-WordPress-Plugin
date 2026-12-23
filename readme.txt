@@ -127,6 +127,7 @@ Current versions of Chrome, Edge, Firefox and Safari. Internet Explorer is not s
 
 = 3.0.3 =
 * The Theme & Plugin file editors use the theme you chose in the plugin's settings again. They are still WordPress's own code editor, and follow the _Syntax Highlighting_ option of your profile. Choose the _Default_ theme for WordPress's own colours.
+* Fixed: 2.x settings were lost if moving them to the new version failed.
 
 = 3.0.2 =
 * Fixed: changing the theme or another setting could fail with _Your settings could not be saved_, when WordPress or another plugin refused an update of the user's profile ([#123](https://github.com/mukhortov/HESH-WordPress-Plugin/issues/123)).

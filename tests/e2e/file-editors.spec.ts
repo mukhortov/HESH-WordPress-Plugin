@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { saveSettings } from './helpers';
+import { acceptDialogs, getState, saveSettings } from './helpers';
 
 // WordPress's own code editor
 const editor = '.CodeMirror';
@@ -102,6 +102,39 @@ test.describe( 'Theme and Plugin File Editors', () => {
 		await expect( page.locator( '#hesh-file-editor-css' ) ).toHaveCount(
 			0
 		);
+	} );
+
+	test( 'keeps the 2.x settings until they are moved to the new ones', async ( {
+		page,
+	} ) => {
+		const postEditor = '/wp-admin/post-new.php?post_type=page';
+		acceptDialogs( page );
+		await page.goto( postEditor );
+		await page.evaluate( () =>
+			wp.apiFetch( {
+				path: '/hesh-e2e/v1/legacy-settings',
+				method: 'POST',
+				data: { theme: 'monokai' },
+			} )
+		);
+
+		await page.setExtraHTTPHeaders( { 'X-Hesh-E2e-No-Save': '1' } );
+		await openFileEditor( page, pluginFile );
+		await page.goto( postEditor );
+		expect( ( await getState( page ) ).meta ).toEqual( {
+			hesh_theme: 'monokai',
+		} );
+
+		await page.setExtraHTTPHeaders( {} );
+		await openFileEditor( page, pluginFile );
+		await expect( page.locator( editor ) ).toHaveCSS(
+			'background-color',
+			monokai.background
+		);
+		await page.goto( postEditor );
+		const { meta } = await getState( page );
+		expect( meta.hesh_settings ).toMatchObject( { theme: 'monokai' } );
+		expect( meta ).not.toHaveProperty( 'hesh_theme' );
 	} );
 
 	test( 'stays off when the user has syntax highlighting off', async ( {

@@ -254,7 +254,10 @@ class HESH_Settings {
 			return;
 		}
 
-		update_user_meta( $user_id, self::META_KEY, self::from_legacy( $legacy ) );
+		// not saved: keep the 2.x settings, to try again next time
+		if ( ! update_user_meta( $user_id, self::META_KEY, self::from_legacy( $legacy ) ) ) {
+			return;
+		}
 		foreach ( array_keys( $legacy ) as $key ) {
 			delete_user_meta( $user_id, 'hesh_' . $key );
 		}
