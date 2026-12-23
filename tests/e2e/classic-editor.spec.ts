@@ -23,6 +23,18 @@ async function openClassicEditor(
 	await expect( codeMirror( page, editor ) ).toBeVisible();
 }
 
+// Switches to the Visual tab and back to the Text tab.
+async function visitVisualTab( page: Page ) {
+	await page.click( '#content-tmce' );
+	await expect( page.locator( editor ) ).toBeHidden();
+	// WordPress fails to switch back while TinyMCE is still loading
+	await page.waitForFunction(
+		() => window.tinymce?.get( 'content' )?.initialized
+	);
+	await page.click( '#content-html' );
+	await expect( codeMirror( page, editor ) ).toBeVisible();
+}
+
 const textareaValue = ( page: Page ) =>
 	page.evaluate(
 		() =>
@@ -263,10 +275,7 @@ test.describe( 'Classic editor Text tab', () => {
 		await openClassicEditor( page );
 		await codeMirror( page, editor ).click();
 		await page.keyboard.type( '<p>Round trip</p>' );
-		await page.click( '#content-tmce' );
-		await expect( page.locator( editor ) ).toBeHidden();
-		await page.click( '#content-html' );
-		await expect( codeMirror( page, editor ) ).toBeVisible();
+		await visitVisualTab( page );
 		expect( await codeMirrorText( page, editor ) ).toContain(
 			'Round trip'
 		);
@@ -291,10 +300,7 @@ test.describe( 'Classic editor Text tab', () => {
 		}, markup );
 		// Confirm the leftover marker is present before Visual ↔ Text cleanup.
 		expect( await textareaValue( page ) ).toMatch( /mce_SELRES_start/ );
-		await page.click( '#content-tmce' );
-		await expect( page.locator( editor ) ).toBeHidden();
-		await page.click( '#content-html' );
-		await expect( codeMirror( page, editor ) ).toBeVisible();
+		await visitVisualTab( page );
 		const content = await textareaValue( page );
 		expect( content ).toContain( 'Builder content' );
 		expect( content ).toContain( '[gallery ids="1"]' );
@@ -831,10 +837,7 @@ test.describe( 'Classic editor Text tab', () => {
 		await openClassicEditor( page );
 		await codeMirror( page, editor ).click();
 		await page.keyboard.type( '<p>Round trip</p>' );
-		await page.click( '#content-tmce' );
-		await expect( page.locator( editor ) ).toBeHidden();
-		await page.click( '#content-html' );
-		await expect( codeMirror( page, editor ) ).toBeVisible();
+		await visitVisualTab( page );
 		const content = await textareaValue( page );
 		expect( content ).toContain( 'Round trip' );
 
