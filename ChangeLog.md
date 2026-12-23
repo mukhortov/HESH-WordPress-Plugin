@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.3
+
+Brings the plugin's themes back to the Theme & Plugin file editors.
+* The Theme & Plugin file editors use the theme chosen in the plugin's settings, like in 2.x. They are still WordPress's own code editor (CodeMirror 5), with its error checking, and stay off when _Syntax Highlighting_ is off in the user's profile. The other settings don't apply there. _Default_ is WordPress's own look.
+
 ## 3.0.2
 
 Fixes settings that could not be saved, and brings back the 2.x colours of three themes.
