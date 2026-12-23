@@ -82,6 +82,18 @@ if ( isset( $_SERVER['HTTP_X_HESH_E2E_LOCKDOWN'] ) ) {
 	);
 }
 
+// With an `X-Hesh-E2e-No-Save` header, saving the plugin's settings fails.
+if ( isset( $_SERVER['HTTP_X_HESH_E2E_NO_SAVE'] ) ) {
+	add_filter(
+		'update_user_metadata',
+		function ( $check, $user_id, $meta_key ) {
+			return 'hesh_settings' === $meta_key ? false : $check;
+		},
+		10,
+		3
+	);
+}
+
 // Pages use the Classic editor, like with the Classic Editor plugin; posts use the block editor.
 add_filter(
 	'use_block_editor_for_post_type',

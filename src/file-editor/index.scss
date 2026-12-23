@@ -1,0 +1,409 @@
+// The plugin's colour themes for WordPress's own code editor, CodeMirror 5, in
+// the Theme and Plugin File Editors. The post editors run CodeMirror 6, their
+// themes are in src/editor/themes. `default` is WordPress's own look.
+// The themes 2.x had keep the colours of their CodeMirror 5 version. One Dark
+// and GitHub are new in 3.0, and use the colours of the post editors. Comments
+// are lighter in Nord and Material Dark, they were hard to read.
+
+// Token colours are lists of CodeMirror 5 token types, by colour.
+@mixin theme($name, $background, $color, $line-number, $cursor, $selection, $active-line, $tokens, $gutter: $background, $unmatched: #ff6b6b) {
+	$theme: ".cm-s-hesh-#{$name}";
+
+	#{$theme}.CodeMirror {
+		background: $background;
+		color: $color;
+	}
+
+	#{$theme} {
+
+		.CodeMirror-gutters {
+			background: $gutter;
+			border: none;
+		}
+
+		.CodeMirror-guttermarker,
+		.CodeMirror-guttermarker-subtle {
+			color: $line-number;
+		}
+
+		.CodeMirror-cursor {
+			border-left-color: $cursor;
+		}
+
+		.CodeMirror-activeline-background {
+			background: $active-line;
+		}
+
+		div.CodeMirror-selected,
+		.CodeMirror-line::selection,
+		.CodeMirror-line > span::selection,
+		.CodeMirror-line > span > span::selection {
+			background: $selection;
+		}
+
+		@each $colour, $types in $tokens {
+
+			@each $type in $types {
+				.cm-#{$type} {
+					color: $colour;
+				}
+			}
+		}
+	}
+
+	// WordPress and CodeMirror have more specific rules for these than a theme
+	.wrap #{$theme}.CodeMirror .CodeMirror-linenumber {
+		color: $line-number;
+	}
+
+	.wrap #{$theme}.CodeMirror .CodeMirror-matchingbracket {
+		color: inherit;
+		text-decoration: underline;
+	}
+
+	.wrap #{$theme}.CodeMirror .CodeMirror-nonmatchingbracket {
+		color: $unmatched;
+	}
+
+	// last, for the bracket colours of a theme to win
+	#{$theme} {
+
+		@content;
+	}
+}
+
+@mixin matching-bracket($background, $color) {
+
+	.wrap &.CodeMirror .CodeMirror-matchingbracket {
+		background: $background;
+		color: $color;
+	}
+}
+
+@mixin error($background, $color) {
+
+	.cm-error {
+		background: $background;
+		color: $color;
+	}
+}
+
+@include theme(
+	"wordpress",
+	$background: #2a3036,
+	$color: #e9eded,
+	$line-number: #536d7f,
+	$cursor: #f8f8f0,
+	$selection: rgba(255, 255, 255, 0.15),
+	$active-line: transparent,
+	$tokens: (
+		#c792ea: "keyword",
+		#bbd1d1: "operator",
+		#80cbc4: ("variable-2", "string-2", "meta"),
+		#82b1ff: "variable",
+		#decb6b: ("variable-3", "type", "builtin", "def", "qualifier"),
+		#00b7ff: ("atom", "number", "tag"),
+		#fa956d: "string",
+		#546e7a: "comment",
+		#74d4fa: "attribute",
+		#80cbae: "property",
+	)
+) {
+
+	@include matching-bracket(rgba(0, 255, 175, 0.2), #fff);
+	@include error(#ec5f67, #fff);
+}
+
+@include theme(
+	"monokai",
+	$background: #272822,
+	$color: #f8f8f2,
+	$line-number: #d0d0d0,
+	$cursor: #f8f8f0,
+	$selection: #49483e,
+	$active-line: #373831,
+	$tokens: (
+		#75715e: "comment",
+		#ae81ff: ("atom", "number", "header", "link"),
+		#a6e22e: ("property", "attribute"),
+		#f92672: ("keyword", "tag"),
+		#66d9ef: ("builtin", "variable-3", "type"),
+		#e6db74: "string",
+		#f8f8f2: ("variable", "bracket"),
+		#9effff: "variable-2",
+		#fd971f: "def",
+	)
+) {
+
+	@include matching-bracket(rgba(0, 255, 175, 0.2), #fff);
+	@include error(#f92672, #f8f8f0);
+}
+
+@include theme(
+	"dracula",
+	$background: #282a36,
+	$color: #f8f8f2,
+	$line-number: #6d8a88,
+	$cursor: #f8f8f0,
+	$selection: rgba(255, 255, 255, 0.1),
+	$active-line: rgba(255, 255, 255, 0.1),
+	$tokens: (
+		#6272a4: "comment",
+		#f1fa8c: ("string", "string-2"),
+		#bd93f9: ("number", "atom"),
+		#50fa7b: ("variable", "def", "attribute", "qualifier", "builtin"),
+		#fff: "variable-2",
+		#ff79c6: ("operator", "keyword", "tag"),
+		#f8f8f2: "meta",
+		#66d9ef: "property",
+		#ffb86c: ("variable-3", "type"),
+	)
+) {
+
+	@include matching-bracket(rgba(255, 255, 255, 0.2), #fff);
+}
+
+@include theme(
+	"nord",
+	$background: #2e3440,
+	$color: #d8dee9,
+	$line-number: #4c566a,
+	$cursor: #f8f8f0,
+	$selection: #434c5e,
+	$active-line: #3b4252,
+	$tokens: (
+		#7b88a1: "comment",
+		#b48ead: ("atom", "number", "header", "link"),
+		#8fbcbb: ("property", "attribute", "def"),
+		#81a1c1: ("keyword", "builtin", "bracket"),
+		#a3be8c: "string",
+		#d8dee9: ("variable", "variable-2", "variable-3", "type"),
+		#bf616a: "tag",
+	)
+) {
+
+	@include matching-bracket(rgba(255, 255, 255, 0.2), #fff);
+	@include error(#bf616a, #f8f8f0);
+}
+
+@include theme(
+	"material-dark",
+	$background: #2e3235, // the post editors', #263238 in 2.x
+	$color: #eff,
+	$line-number: #546e7a,
+	$cursor: #fc0,
+	$selection: rgba(128, 203, 196, 0.2),
+	$active-line: rgba(0, 0, 0, 0.5),
+	$tokens: (
+		#c792ea: ("keyword", "attribute", "property"),
+		#89ddff: "operator",
+		#eff: "variable-2",
+		#decb6b: ("variable-3", "type", "qualifier"),
+		#ffcb6b: ("builtin", "meta"),
+		#f78c6c: "atom",
+		#ff5370: ("number", "tag"),
+		#82aaff: "def",
+		#c3e88d: "string",
+		#f07178: ("string-2", "variable"),
+		#7d939f: "comment",
+	)
+) {
+
+	@include matching-bracket(rgba(255, 255, 255, 0.2), #fff);
+	@include error(#ff5370, #fff);
+}
+
+@include theme(
+	"gruvbox-dark",
+	$background: #282828,
+	$color: #bdae93,
+	$line-number: #7c6f64,
+	$cursor: #ebdbb2,
+	$selection: #504945,
+	$active-line: #3c3836,
+	$tokens: (
+		#83a598: "meta",
+		#928374: "comment",
+		#d3869b: ("number", "atom"),
+		#f84934: "keyword",
+		#ebdbb2: ("variable", "variable-2", "operator", "def", "property"),
+		#fabd2f: ("variable-3", "type"),
+		#b8bb26: "string",
+		#8ec07c: ("string-2", "qualifier", "attribute"),
+		#fe8019: ("builtin", "tag"),
+	)
+) {
+
+	@include matching-bracket(#928374, #282828);
+}
+
+$solarized-tokens: (
+	#cb4b16: ("keyword", "bracket"),
+	#d33682: ("atom", "number", "builtin"),
+	#2aa198: ("def", "property", "attribute"),
+	#b58900: ("variable-2", "string-2", "qualifier"),
+	#6c71c4: ("variable-3", "type", "operator"),
+	#859900: ("string", "meta"),
+);
+
+@include theme(
+	"solarized-dark",
+	$background: #002b36,
+	$color: #839496,
+	$line-number: #586e75,
+	$cursor: #93a1a1,
+	$selection: #073642,
+	$active-line: rgba(255, 255, 255, 0.06),
+	$tokens: $solarized-tokens,
+	$gutter: #073642
+) {
+
+	@include matching-bracket(rgba(255, 255, 255, 0.15), #859900);
+
+	.cm-comment {
+		color: #586e75;
+		font-style: italic;
+	}
+
+	.cm-tag,
+	.cm-link {
+		color: #93a1a1;
+	}
+
+	.cm-error {
+		border-bottom: 1px dotted #dc322f;
+	}
+}
+
+@include theme(
+	"solarized-light",
+	$background: #fdf6e3,
+	$color: #657b83,
+	$line-number: #839496,
+	$cursor: #586e75,
+	$selection: #eee8d5,
+	$active-line: rgba(0, 0, 0, 0.06),
+	$tokens: $solarized-tokens,
+	$gutter: #eee8d5,
+	$unmatched: #a22
+) {
+
+	@include matching-bracket(rgba(0, 0, 0, 0.1), #859900);
+
+	.cm-comment {
+		color: #93a1a1;
+		font-style: italic;
+	}
+
+	.cm-tag,
+	.cm-link {
+		color: #586e75;
+	}
+
+	.cm-error {
+		border-bottom: 1px dotted #dc322f;
+	}
+}
+
+@include theme(
+	"eclipse",
+	$background: #fff,
+	$color: #000,
+	$line-number: #999,
+	$cursor: #000,
+	$selection: #d9d9d9,
+	$active-line: #e8f2ff,
+	$tokens: (
+		#ff1717: "meta",
+		#7f0055: "keyword",
+		#219: ("atom", "link"),
+		#164: "number",
+		#00f: "def",
+		#000: ("variable", "property", "operator"),
+		#0000c0: ("variable-2", "variable-3", "type"),
+		#3f7f5f: "comment",
+		#2a00ff: "string",
+		#f50: "string-2",
+		#555: "qualifier",
+		#30a: "builtin",
+		#cc7: "bracket",
+		#170: "tag",
+		#00c: "attribute",
+		#f00: "error",
+	),
+	$gutter: #f7f7f7,
+	$unmatched: #a22
+) {
+
+	.cm-keyword {
+		font-weight: 700;
+	}
+}
+
+@include theme(
+	"one-dark",
+	$background: #282c34,
+	$color: #abb2bf,
+	$line-number: #7d8799,
+	$cursor: #528bff,
+	$selection: #3e4451,
+	$active-line: rgba(106, 153, 255, 0.04),
+	$tokens: (
+		#7d8799: ("comment", "meta"),
+		#c678dd: "keyword",
+		#e06c75: ("tag", "property", "variable-2"),
+		#61afef: ("def", "variable"),
+		#d19a66: ("atom", "number", "attribute"),
+		#e5c07b: ("variable-3", "type", "qualifier", "builtin"),
+		#56b6c2: ("operator", "string-2", "link"),
+		#98c379: "string",
+		#ff6b6b: "error",
+	)
+) {
+
+	@include matching-bracket(rgba(255, 255, 255, 0.15), #fff);
+}
+
+@include theme(
+	"github-light",
+	$background: #fff,
+	$color: #24292e,
+	$line-number: #6e7781,
+	$cursor: #24292e,
+	$selection: #bbdfff,
+	$active-line: #f6f8fa,
+	$tokens: (
+		#6a737d: "comment",
+		#d73a49: ("keyword", "operator", "meta"),
+		#116329: "tag",
+		#6f42c1: ("def", "qualifier"),
+		#005cc5: ("atom", "number", "attribute", "property", "builtin", "variable-3", "type"),
+		#e36209: "variable-2",
+		#032f62: ("string", "string-2", "link"),
+		#cb2431: "error",
+	),
+	$unmatched: #a22
+);
+
+@include theme(
+	"github-dark",
+	$background: #0d1117,
+	$color: #c9d1d9,
+	$line-number: #8b949e,
+	$cursor: #c9d1d9,
+	$selection: #003d73,
+	$active-line: rgba(255, 255, 255, 0.05),
+	$tokens: (
+		#8b949e: "comment",
+		#ff7b72: ("keyword", "operator", "meta"),
+		#7ee787: "tag",
+		#d2a8ff: ("def", "qualifier"),
+		#79c0ff: ("atom", "number", "attribute", "property", "builtin", "variable-3", "type"),
+		#ffa657: "variable-2",
+		#a5d6ff: ("string", "string-2", "link"),
+		#f97583: "error",
+	)
+) {
+
+	@include matching-bracket(rgba(255, 255, 255, 0.2), #fff);
+}

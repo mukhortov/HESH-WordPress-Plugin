@@ -31,6 +31,7 @@ interface Window {
 	_wpemojiSettings?: unknown;
 	heshSaveStarted?: boolean;
 	heshKeyTaken?: boolean;
+	tinymce?: { get: ( id: string ) => { initialized?: boolean } | null };
 	switchEditors: { go: ( id: string, mode: 'tmce' | 'html' ) => void };
 	setUserSetting: ( name: string, value: string ) => void;
 	getUserSetting: ( name: string ) => string | undefined;

@@ -5,6 +5,7 @@ module.exports = {
 	entry: {
 		'block-editor': './src/block-editor/index.ts',
 		'classic-editor': './src/classic-editor/index.ts',
+		'file-editor': './src/file-editor/index.scss',
 	},
 	module: {
 		...defaultConfig.module,

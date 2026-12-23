@@ -5,7 +5,7 @@
  * Description:        Syntax highlighting for the Classic editor's Text tab and the block editor's Code Editor, using CodeMirror.
  * Author:             Peter Mukhortov, James Bradford
  * Author URI:         https://github.com/mukhortov/HESH-WordPress-Plugin
- * Version:            3.0.2
+ * Version:            3.0.3
  * Requires at least:  6.5
  * Requires PHP:       7.4
  * License:            GPLv2 or later
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'HESH_VERSION', '3.0.2' );
+define( 'HESH_VERSION', '3.0.3' );
 define( 'HESH_FILE', __FILE__ );
 define( 'HESH_DIR', plugin_dir_path( __FILE__ ) );
 
@@ -30,4 +30,6 @@ add_action( 'wp_ajax_' . HESH_Settings::SAVE_ACTION, array( 'HESH_Settings', 'aj
 
 if ( is_admin() ) {
 	add_action( 'admin_enqueue_scripts', array( 'HESH_Assets', 'enqueue' ) );
+	add_action( 'load-theme-editor.php', array( 'HESH_Assets', 'load_file_editor' ) );
+	add_action( 'load-plugin-editor.php', array( 'HESH_Assets', 'load_file_editor' ) );
 }

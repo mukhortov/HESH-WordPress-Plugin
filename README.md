@@ -8,7 +8,7 @@ Adds syntax highlighting to the WordPress code editors using [CodeMirror 6](http
 
 ## Status
 
-Maintained by [Peter Mukhortov](https://github.com/mukhortov). Version 3.0.2, the current release, supports WordPress 6.5 to 7.2 and PHP 7.4 or later.
+Maintained by [Peter Mukhortov](https://github.com/mukhortov). Version 3.0.3, the current release, supports WordPress 6.5 to 7.2 and PHP 7.4 or later.
 
 The plugin was created by Peter Mukhortov and James Bradford ([@arniebradfo](https://github.com/arniebradfo)). James no longer works on the plugin, so please send questions, bug reports and pull requests to [this repository](https://github.com/mukhortov/HESH-WordPress-Plugin/issues) rather than to him.
 
@@ -22,11 +22,11 @@ An earlier v3 experiment based on the Monaco editor ([WPcode](https://github.com
 
 ### What changes in 3.0
 - CodeMirror 6 replaces CodeMirror 5. Shortcodes are parsed by a small [Lezer](https://lezer.codemirror.net/) grammar, with HTML, CSS and JavaScript parsed around them.
-- The Theme & Plugin file editors keep WordPress's built-in code editor, which follows the profile's syntax highlighting option and checks HTML, JavaScript and JSON for errors. 2.x replaced it.
+- The Theme & Plugin file editors keep WordPress's built-in code editor (CodeMirror 5), which follows the profile's syntax highlighting option and checks HTML, JavaScript and JSON for errors. 2.x replaced it. Since 3.0.3 it uses the plugin's theme, from `src/file-editor/index.scss`; the other settings don't apply there.
 - 13 themes instead of 69. Settings that used a removed theme move to its closest match, or to `wordpress` (dark themes) or `default` (light themes).
 - _VS Code_ key bindings replace _Sublime Text_. _Vim_ and _Emacs_ are still there. Themes and key bindings load only when used.
 - _Match brackets_ also highlights matching HTML tags, so _Match tags_ is gone. CodeMirror 6 uses the browser's scrollbars, so _Show scrollbars_ is gone.
-- Settings are stored in one `hesh_settings` user meta, saved through `admin-ajax.php`. The 2.x `hesh_*` user meta moves into it the first time each user opens a post for editing.
+- Settings are stored in one `hesh_settings` user meta, saved through `admin-ajax.php`. The 2.x `hesh_*` user meta moves into it the first time the plugin's editor or theme loads for each user.
 
 ---
 

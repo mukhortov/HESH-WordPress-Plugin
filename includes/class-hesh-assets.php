@@ -1,6 +1,6 @@
 <?php
 /**
- * Loads the editor on the post edit screens.
+ * Loads the editor on the post edit screens, and the colour theme in the file editors.
  *
  * @package HESH_plugin
  */
@@ -9,7 +9,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Enqueues the block editor or the Classic editor build, whichever the
- * screen uses. The theme and plugin file editors keep core's own editor.
+ * screen uses. The theme and plugin file editors keep core's own editor, in the
+ * colours of the user's theme.
  */
 class HESH_Assets {
 
@@ -55,5 +56,37 @@ class HESH_Assets {
 			'postId'   => $post ? $post->ID : 0,
 		);
 		wp_add_inline_script( $handle, 'window.heshConfig = ' . wp_json_encode( $config ) . ';', 'before' );
+	}
+
+	/**
+	 * On the theme and plugin file editor screens, before they set up core's editor.
+	 */
+	public static function load_file_editor() {
+		add_filter( 'wp_code_editor_settings', array( __CLASS__, 'file_editor_settings' ) );
+	}
+
+	/**
+	 * Gives core's code editor the user's colour theme, on `wp_code_editor_settings`.
+	 * Core doesn't get here when the user has syntax highlighting off in their profile.
+	 *
+	 * @param array|false $settings Code editor settings, false when a plugin switched it off.
+	 * @return array|false
+	 */
+	public static function file_editor_settings( $settings ) {
+		// leave the theme of another plugin alone
+		if ( empty( $settings['codemirror'] ) || ! empty( $settings['codemirror']['theme'] ) ) {
+			return $settings;
+		}
+		$theme      = HESH_Settings::get( get_current_user_id() )['theme'];
+		$asset_file = HESH_DIR . 'build/file-editor.asset.php';
+		// `default` is core's own look
+		if ( 'default' === $theme || ! file_exists( $asset_file ) ) {
+			return $settings;
+		}
+		$asset = require $asset_file;
+
+		wp_enqueue_style( 'hesh-file-editor', plugins_url( 'build/file-editor.css', HESH_FILE ), array( 'code-editor' ), $asset['version'] );
+		$settings['codemirror']['theme'] = "hesh-{$theme}";
+		return $settings;
 	}
 }
