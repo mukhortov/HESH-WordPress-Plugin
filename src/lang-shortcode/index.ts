@@ -1,6 +1,7 @@
 import {
 	parseMixed,
 	IterMode,
+	type PartialParse,
 	type SyntaxNode,
 	type Tree,
 } from '@lezer/common';
@@ -81,6 +82,45 @@ function textRanges( root: SyntaxNode ): Range[] {
 }
 
 /**
+ * A parse that may run a little longer before it is first interrupted.
+ *
+ * CodeMirror stops the parse after a change once 20 ms have passed. A nested
+ * parse that is stopped before its HTML part is done replaces the whole previous
+ * tree, so all the HTML turns plain and the next change has to parse it from the
+ * start, which takes too long again. On a slow computer that never ended while
+ * typing. Parsing after an edit rarely needs more than this.
+ */
+class UnhurriedParse implements PartialParse {
+	private started = false;
+
+	constructor( private readonly parse: PartialParse ) {}
+
+	advance() {
+		let tree = this.parse.advance();
+		if ( ! this.started ) {
+			this.started = true;
+			const end = Date.now() + 80;
+			while ( ! tree && Date.now() < end ) {
+				tree = this.parse.advance();
+			}
+		}
+		return tree;
+	}
+
+	get parsedPos() {
+		return this.parse.parsedPos;
+	}
+
+	get stoppedAt() {
+		return this.parse.stoppedAt;
+	}
+
+	stopAt( pos: number ) {
+		this.parse.stopAt( pos );
+	}
+}
+
+/**
  * Post content: HTML with inline CSS and JavaScript, plus shortcodes.
  * The HTML parser sees all the text between shortcodes as one document,
  * so an element can start before a shortcode and end after it.
@@ -96,14 +136,15 @@ export function wordpressPost(
 		autoCloseTags: config.autoCloseTags ?? true,
 		selfClosingTags: true,
 	} );
+	const parseHtml = parseMixed( ( node ) => {
+		const overlay = node.type.isTop ? textRanges( node.node ) : [];
+		return overlay.length
+			? { parser: htmlSupport.language.parser, overlay }
+			: null;
+	} );
 	return new LanguageSupport(
 		shortcodeLanguage.configure( {
-			wrap: parseMixed( ( node ) => {
-				const overlay = node.type.isTop ? textRanges( node.node ) : [];
-				return overlay.length
-					? { parser: htmlSupport.language.parser, overlay }
-					: null;
-			} ),
+			wrap: ( ...args ) => new UnhurriedParse( parseHtml( ...args ) ),
 		} ),
 		[ htmlSupport.support, unmatchedCloseTagHighlighter ]
 	);

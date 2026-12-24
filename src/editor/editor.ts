@@ -18,6 +18,7 @@ import {
 	highlightSpecialChars,
 	keymap,
 	lineNumbers,
+	MatchDecorator,
 	type DecorationSet,
 	type KeyBinding,
 	type ViewUpdate,
@@ -28,6 +29,7 @@ import {
 	foldKeymap,
 	forceParsing,
 	indentUnit,
+	syntaxTreeAvailable,
 } from '@codemirror/language';
 import {
 	defaultKeymap,
@@ -76,22 +78,79 @@ export interface Editor {
 }
 
 /**
- * Parses the visible code, and as far past it as CodeMirror's own background
+ * Parses the visible code, then as far past it as CodeMirror's own background
  * parser goes, so a post isn't shown half plain until that catches up. For when
- * the document or its language is new: after an edit CodeMirror parses only what
- * changed. Gives up after a moment, the background parser does the rest.
+ * most of the document or its language is new. Gives up after a moment, the
+ * background parser and `keepVisibleParsed` do the rest.
  *
  * @param view The editor view.
  */
 export function ensureParsed( view: EditorView ): void {
 	const parseAhead = 100000;
-	const { length } = view.state.doc;
-	forceParsing(
-		view,
-		Math.min( length, view.viewport.to + parseAhead ),
-		250
-	);
+	const end = Date.now() + 250;
+	// an unfinished parse shows nothing, so the visible code goes first
+	if ( forceParsing( view, view.viewport.to, 250 ) ) {
+		forceParsing(
+			view,
+			Math.min( view.state.doc.length, view.viewport.to + parseAhead ),
+			end - Date.now()
+		);
+	}
 }
+
+/**
+ * Parses up to the end of the visible code whenever CodeMirror has not got there.
+ *
+ * Its background parser stops for good after 3 seconds of work, which a slow
+ * computer uses up while typing in a long post. The code then stayed plain until
+ * the next click or key press. This goes on until the visible code is done, in
+ * slices short enough to type in between.
+ */
+const keepVisibleParsed = ViewPlugin.fromClass(
+	class {
+		private timer = 0;
+
+		constructor( private readonly view: EditorView ) {
+			this.schedule( 0 );
+		}
+
+		update( update: ViewUpdate ) {
+			// parsing starts over after each edit, so wait for a pause in typing
+			if ( update.docChanged ) {
+				this.destroy();
+			}
+			this.schedule( update.docChanged ? 100 : 0 );
+		}
+
+		destroy() {
+			window.clearTimeout( this.timer );
+			this.timer = 0;
+		}
+
+		private schedule( delay: number ) {
+			const { state, viewport } = this.view;
+			if ( ! this.timer && ! syntaxTreeAvailable( state, viewport.to ) ) {
+				this.timer = window.setTimeout( () => {
+					this.timer = 0;
+					// updates the view, which schedules the next slice
+					forceParsing( this.view, this.view.viewport.to, 50 );
+				}, delay );
+			}
+		}
+	}
+);
+
+// CodeMirror (6.43) leaves the markers of invisible characters where they were
+// when a change lies wholly outside the visible code. When a line break ends up
+// at the old place it throws in the middle of the update, and that change (Replace
+// all, Undo) never reaches the post.
+const { updateDeco } = MatchDecorator.prototype;
+MatchDecorator.prototype.updateDeco = function ( update, decorations ) {
+	const updated = updateDeco.call( this, update, decorations );
+	return updated === decorations && update.docChanged
+		? decorations.map( update.changes )
+		: updated;
+};
 
 // one compartment per group of settings, so changing one setting reconfigures only that part
 const compartments = {
@@ -360,6 +419,7 @@ export async function createEditor(
 					autocapitalize: 'off',
 				} ),
 				baseTheme,
+				keepVisibleParsed,
 				...( Object.keys( compartments ) as Part[] )
 					.filter( ( part ) => part !== 'keyMap' )
 					.map( ( part ) =>
