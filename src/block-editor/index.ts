@@ -6,11 +6,7 @@ import domReady from '@wordpress/dom-ready';
 import { dispatch, select, subscribe } from '@wordpress/data';
 import { Annotation, Transaction } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
-import {
-	createEditor,
-	scheduleEnsureParsed,
-	type Editor,
-} from '../editor/editor';
+import { createEditor, type Editor } from '../editor/editor';
 import { minimalChange } from '../editor/diff';
 import {
 	rememberSelection,
@@ -27,6 +23,8 @@ import '../settings/settings.scss';
 interface EditorSelectors {
 	getCurrentPostType: () => string | null;
 	getCurrentPostId: () => number | string | null;
+	/** The post as last loaded or saved, an empty object if there is none. */
+	getCurrentPost: () => { id?: number | string };
 	getEditedPostContent: () => string;
 	/** core/editor since WordPress 6.6 */
 	getEditorMode?: () => string;
@@ -99,7 +97,12 @@ interface Session {
 	cleanup: () => void;
 	/** The content CodeMirror and the store last agreed on. */
 	synced: string;
-	/** Edits object last seen, cheap to compare before serializing the post. */
+	/**
+	 * Saved post and edits objects last seen, cheap to compare before
+	 * serializing the post. Either can change without the other: a post without
+	 * edits has none before and after a newer version of it is loaded.
+	 */
+	saved: unknown;
 	edits: unknown;
 }
 
@@ -143,9 +146,15 @@ function pull(): void {
 	const edits = (
 		select( 'core' ) as unknown as CoreSelectors
 	 ).getEntityRecordEdits( 'postType', entity.type, entity.id );
-	if ( edits === session.edits ) {
+	const saved = editorStore().getCurrentPost();
+	// without an ID the post is gone (moved to the trash), not empty
+	if (
+		! saved.id ||
+		( saved === session.saved && edits === session.edits )
+	) {
 		return;
 	}
+	session.saved = saved;
 	session.edits = edits;
 	const content = editorStore().getEditedPostContent();
 	if ( content === session.synced ) {
@@ -154,11 +163,15 @@ function pull(): void {
 	session.synced = content;
 	const { view } = session.editor;
 	const current = view.state.doc.toString();
-	if ( content === current ) {
+	// Posts from the Classic editor have \r\n line ends, CodeMirror's document
+	// has \n. Compared as they are, a \r left at the end of the change would
+	// become a line of its own.
+	const text = content.replace( /\r\n?/g, '\n' );
+	if ( text === current ) {
 		return;
 	}
 	view.dispatch( {
-		changes: minimalChange( current, content ),
+		changes: minimalChange( current, text ),
 		annotations: [
 			fromStore.of( true ),
 			Transaction.addToHistory.of( false ),
@@ -322,12 +335,6 @@ async function start( textarea: HTMLTextAreaElement ): Promise< void > {
 		textarea.classList.add( 'hesh-hidden' );
 		textarea.removeAttribute( 'dir' );
 		unmountSettings = mountSettings( textarea, container );
-		// createEditor ran ensureParsed before this node was in the page.
-		// Defer past the measure write phase — dispatch during Updating throws.
-		editor.view.requestMeasure( {
-			read() {},
-			write: () => scheduleEnsureParsed( editor.view, { refresh: true } ),
-		} );
 	} catch ( error ) {
 		// leave core's textarea as it was
 		unmountSettings();
@@ -346,6 +353,7 @@ async function start( textarea: HTMLTextAreaElement ): Promise< void > {
 		editor,
 		container,
 		synced: content,
+		saved: null,
 		edits: null,
 		cleanup() {
 			unsubscribeSettings();

@@ -7,6 +7,9 @@ interface WordPressGlobal {
 		dispatch: (
 			store: string
 		) => Record< string, ( ...args: unknown[] ) => any >;
+		resolveSelect: (
+			store: string
+		) => Record< string, ( ...args: unknown[] ) => Promise< any > >;
 		subscribe: ( listener: () => void ) => () => void;
 	};
 	apiFetch: ( < T = unknown >( options: {

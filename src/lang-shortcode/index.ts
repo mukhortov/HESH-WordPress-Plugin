@@ -1,4 +1,9 @@
-import { parseMixed, IterMode, type Tree } from '@lezer/common';
+import {
+	parseMixed,
+	IterMode,
+	type SyntaxNode,
+	type Tree,
+} from '@lezer/common';
 import { styleTags, tags as t } from '@lezer/highlight';
 import { LRLanguage, LanguageSupport, syntaxTree } from '@codemirror/language';
 import { html } from '@codemirror/lang-html';
@@ -39,6 +44,42 @@ export interface WordPressPostConfig {
 	autoCloseTags?: boolean;
 }
 
+export interface Range {
+	from: number;
+	to: number;
+}
+
+/**
+ * The text between shortcodes, which the HTML parser reads as one document.
+ *
+ * parseMixed also takes a function that picks the nodes, but then loses text
+ * when it parses again after an edit: it joins neighbouring nodes into one long
+ * range (`Text` ends at every line) and, for a part of the old tree it reuses,
+ * keeps only the ranges that lie wholly inside that part. HTML in the dropped
+ * ranges stays plain text (issue #123). Ranges worked out here are always whole.
+ *
+ * @param root The top node of the shortcode tree.
+ */
+function textRanges( root: SyntaxNode ): Range[] {
+	const ranges: Range[] = [];
+	const cursor = root.cursor();
+	if ( ! cursor.firstChild() ) {
+		return ranges;
+	}
+	do {
+		if ( cursor.name !== 'Text' ) {
+			continue;
+		}
+		const last = ranges[ ranges.length - 1 ];
+		if ( last?.to === cursor.from ) {
+			last.to = cursor.to;
+		} else {
+			ranges.push( { from: cursor.from, to: cursor.to } );
+		}
+	} while ( cursor.nextSibling() );
+	return ranges;
+}
+
 /**
  * Post content: HTML with inline CSS and JavaScript, plus shortcodes.
  * The HTML parser sees all the text between shortcodes as one document,
@@ -57,22 +98,15 @@ export function wordpressPost(
 	} );
 	return new LanguageSupport(
 		shortcodeLanguage.configure( {
-			wrap: parseMixed( ( node ) =>
-				node.type.isTop
-					? {
-							parser: htmlSupport.language.parser,
-							overlay: ( child ) => child.name === 'Text',
-						}
-					: null
-			),
+			wrap: parseMixed( ( node ) => {
+				const overlay = node.type.isTop ? textRanges( node.node ) : [];
+				return overlay.length
+					? { parser: htmlSupport.language.parser, overlay }
+					: null;
+			} ),
 		} ),
 		[ htmlSupport.support, unmatchedCloseTagHighlighter ]
 	);
-}
-
-export interface Range {
-	from: number;
-	to: number;
 }
 
 /**

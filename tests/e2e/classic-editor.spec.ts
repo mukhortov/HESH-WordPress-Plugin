@@ -3,6 +3,7 @@ import {
 	acceptDialogs,
 	codeMirror,
 	codeMirrorText,
+	createPost,
 	getState,
 	saveSettings,
 	tokenColor,
@@ -144,6 +145,45 @@ test.describe( 'Classic editor Text tab', () => {
 		expect( await submittedValue( page ) ).toBe(
 			'<p>Hello [shortcode]</p>'
 		);
+	} );
+
+	test( 'highlights a post of over 100,000 characters', async ( {
+		page,
+	} ) => {
+		const block =
+			'<h2>Title</h2>\n<p class="a">Some <a href="#">text</a></p>\n<div>\n<b>one</b>\n</div>\n';
+		const id = await createPost( page, block.repeat( 1500 ), 'pages' );
+		await openClassicEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		// lines with an angle bracket outside the highlighter's spans
+		const plainLines = () =>
+			page
+				.locator( `${ editor } .cm-line` )
+				.evaluateAll(
+					( lines ) =>
+						lines.filter( ( line ) =>
+							[ ...line.childNodes ].some(
+								( node ) =>
+									node.nodeType === Node.TEXT_NODE &&
+									/[<>]/.test( node.textContent ?? '' )
+							)
+						).length
+				);
+		await expect.poll( plainLines ).toBe( 0 );
+
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+Home' );
+		await page.keyboard.type( 'typed' );
+		await expect.poll( plainLines ).toBe( 0 );
+
+		await page.keyboard.press( 'ControlOrMeta+End' );
+		await page.keyboard.type( 'typed' );
+		await expect
+			.poll( () => codeMirrorText( page, editor ) )
+			.toContain( 'typed' );
+		await expect.poll( plainLines ).toBe( 0 );
 	} );
 
 	test( 'keeps text typed into the textarea while CodeMirror loads', async ( {

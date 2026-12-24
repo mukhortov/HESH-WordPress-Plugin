@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
 	codeMirror,
 	codeMirrorText,
+	createPost,
 	editedContent,
 	getState,
 	openBlockEditor,
@@ -12,6 +13,13 @@ import {
 } from './helpers';
 
 const editor = '.hesh-block-editor';
+
+const undoButton = ( page: Page ) =>
+	page
+		.locator(
+			'.editor-history__undo, .edit-post-header-toolbar__undo, button[aria-label="Undo"]'
+		)
+		.first();
 
 test.describe( 'block editor Code Editor', () => {
 	test.beforeEach( async ( { page } ) => {
@@ -102,15 +110,80 @@ test.describe( 'block editor Code Editor', () => {
 		await setPostContent( page, '<p>two</p>' );
 		await expect( codeMirror( page, editor ) ).toHaveText( '<p>two</p>' );
 
-		// the toolbar undo button
-		await page
-			.locator(
-				'.editor-history__undo, .edit-post-header-toolbar__undo, button[aria-label="Undo"]'
-			)
-			.first()
-			.click();
+		await undoButton( page ).click();
 		await expect.poll( () => editedContent( page ) ).toBe( '<p>one</p>' );
 		await expect( codeMirror( page, editor ) ).toHaveText( '<p>one</p>' );
+	} );
+
+	// posts from the Classic editor have \r\n line ends
+	test( 'undo in the toolbar adds no lines to a post with Windows line ends', async ( {
+		page,
+	} ) => {
+		const id = await createPost(
+			page,
+			'<p>one</p>\r\n<p>two</p>\r\n<p>three</p>'
+		);
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await setEditorMode( page, 'text' );
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+Home' );
+		await page.keyboard.type( 'X' );
+		await expect
+			.poll( () => editedContent( page ) )
+			.toBe( 'X<p>one</p>\n<p>two</p>\n<p>three</p>' );
+
+		await undoButton( page ).click();
+		await expect
+			.poll( () => codeMirrorText( page, editor ) )
+			.toBe( '<p>one</p>\n<p>two</p>\n<p>three</p>' );
+
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+Home' );
+		await page.keyboard.type( 'Y' );
+		await expect
+			.poll( () => editedContent( page ) )
+			.toBe( 'Y<p>one</p>\n<p>two</p>\n<p>three</p>' );
+	} );
+
+	test( 'brings in a newer version of a post without edits', async ( {
+		page,
+	} ) => {
+		const id = await createPost( page, '<p>old</p>' );
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await setEditorMode( page, 'text' );
+		await expect( codeMirror( page, editor ) ).toHaveText( '<p>old</p>' );
+
+		// changed somewhere else, then loaded again by another plugin
+		await page.evaluate( async ( postId ) => {
+			await wp.apiFetch( {
+				path: `/wp/v2/posts/${ postId }`,
+				method: 'POST',
+				data: { content: '<p>new</p>' },
+			} );
+			const args = [ 'postType', 'post', postId ];
+			wp.data
+				.dispatch( 'core' )
+				.invalidateResolution( 'getEntityRecord', args );
+			await wp.data.resolveSelect( 'core' ).getEntityRecord( ...args );
+		}, id );
+		await expect( codeMirror( page, editor ) ).toHaveText( '<p>new</p>' );
+		// showing it is not an edit
+		expect(
+			await page.evaluate( () =>
+				wp.data.select( 'core/editor' ).isEditedPostDirty()
+			)
+		).toBe( false );
+
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+End' );
+		await page.keyboard.type( 'X' );
+		await expect.poll( () => editedContent( page ) ).toBe( '<p>new</p>X' );
 	} );
 
 	test( 'keeps undo inside CodeMirror', async ( { page } ) => {
