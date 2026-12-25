@@ -3,7 +3,13 @@
  * textarea, which stays in the page so WordPress can size, read and write it.
  */
 import { __ } from '@wordpress/i18n';
-import { keymap, showPanel, EditorView } from '@codemirror/view';
+import {
+	keymap,
+	runScopeHandlers,
+	showPanel,
+	EditorView,
+	ViewPlugin,
+} from '@codemirror/view';
 import { EditorSelection, Prec } from '@codemirror/state';
 import { searchPanelOpen } from '@codemirror/search';
 import { createEditor, type Editor } from '../editor/editor';
@@ -37,6 +43,7 @@ declare global {
 	interface Window {
 		wpActiveEditor?: string;
 		jQuery?: ( element: Document ) => JQueryEvents;
+		wp?: { autosave?: { server: { triggerSave: () => void } } };
 	}
 }
 
@@ -52,17 +59,37 @@ function postId(): number {
 // a save waiting for an autosave to finish, so that pressing Ctrl+S again saves once
 let waitingToSave = false;
 
+// Whether the button shows, or would with its box open: WordPress hides Save
+// Draft for private posts, but the buttons in a collapsed Publish box still work.
+function isUsable( button: HTMLInputElement ): boolean {
+	for (
+		let element: HTMLElement | null = button;
+		element;
+		element = element.parentElement
+	) {
+		if (
+			getComputedStyle( element ).display === 'none' &&
+			! element.matches( '.postbox.closed > .inside' )
+		) {
+			return false;
+		}
+	}
+	return ! button.disabled;
+}
+
 // Ctrl/Cmd+S: Save Draft for drafts, otherwise Update or Publish
 function savePost(): boolean {
+	if ( waitingToSave ) {
+		return true;
+	}
 	const button = [ 'save-post', 'publish', 'submit' ]
 		.map(
 			( id ) => document.getElementById( id ) as HTMLInputElement | null
 		)
-		.find(
-			( element ) =>
-				element && ! element.disabled && element.offsetParent !== null
-		);
-	if ( ! button || waitingToSave ) {
+		.find( ( element ) => element && isUsable( element ) );
+	if ( ! button ) {
+		// what Ctrl+S does in WordPress's own textarea
+		window.wp?.autosave?.server.triggerSave();
 		return true;
 	}
 	if ( ! button.classList.contains( 'disabled' ) ) {
@@ -116,6 +143,24 @@ function addToolbarButtons(
 		}
 	} ).observe( toolbar, { childList: true } );
 }
+
+// Ctrl/Cmd+S in CodeMirror's panels too (search, go to line, Vim's command
+// line), unless the panel uses the key itself: Ctrl+S searches on with Emacs keys.
+const savesFromPanels = ViewPlugin.define( ( view ) => {
+	const onKeyDown = ( event: KeyboardEvent ) => {
+		if (
+			! event.defaultPrevented &&
+			( event.target as Element ).closest( '.cm-panels' ) &&
+			runScopeHandlers( view, event, 'hesh-panels' )
+		) {
+			event.preventDefault();
+		}
+	};
+	view.dom.addEventListener( 'keydown', onKeyDown );
+	return {
+		destroy: () => view.dom.removeEventListener( 'keydown', onKeyDown ),
+	};
+} );
 
 async function start(): Promise< void > {
 	const textarea = document.getElementById(
@@ -238,6 +283,12 @@ async function start(): Promise< void > {
 				keymap.of( [
 					{ key: 'Mod-s', run: savePost, preventDefault: true },
 					{
+						key: 'Mod-s',
+						scope: 'hesh-panels',
+						run: savePost,
+						preventDefault: true,
+					},
+					{
 						key: 'F11',
 						run: () => ! isFullHeight() && toggleFullscreen(),
 					},
@@ -270,6 +321,7 @@ async function start(): Promise< void > {
 					window.wpActiveEditor = textarea.id;
 				},
 			} ),
+			savesFromPanels,
 			rememberSelection( id ),
 		],
 	} );
@@ -398,7 +450,15 @@ async function start(): Promise< void > {
 		textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 		layout();
 	}
-	restoreSelection( view, id );
+	// Not away from WordPress's offer to restore a newer version of the post, from
+	// this browser or an autosave. The first may only show in a moment, after the
+	// second, which stays in the page, has slid away.
+	const backupNotice = document.getElementById( 'local-storage-notice' );
+	const offersBackup =
+		document.getElementById( 'has-newer-autosave' ) !== null ||
+		( backupNotice !== null &&
+			getComputedStyle( backupNotice ).display !== 'none' );
+	restoreSelection( view, id, ! offersBackup );
 	// carry on typing straight away when coming back to a post, like 2.x
 	const title = document.getElementById( 'title' ) as HTMLInputElement | null;
 	if (

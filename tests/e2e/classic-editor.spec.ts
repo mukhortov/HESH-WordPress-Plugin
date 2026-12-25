@@ -55,6 +55,13 @@ const submittedValue = ( page: Page ) =>
 		)!.get!.call( textarea );
 	} );
 
+const cursorPosition = ( page: Page ) =>
+	page.evaluate(
+		() =>
+			( document.getElementById( 'content' ) as HTMLTextAreaElement )
+				.selectionStart
+	);
+
 // Fills the full-height editor with numbered lines and waits for it to grow.
 async function fillLines( page: Page, count: number ) {
 	await expect( page.locator( '#postdivrich.wp-editor-expand' ) ).toHaveCount(
@@ -869,6 +876,311 @@ test.describe( 'Classic editor Text tab', () => {
 		// and stays there once the editor has settled
 		await page.waitForTimeout( 1000 );
 		await expect( line ).toBeInViewport();
+	} );
+
+	test( 'stays at the top of the page after saving there, with the notice in view', async ( {
+		page,
+	} ) => {
+		const id = await createPost(
+			page,
+			'<p>row</p>\n'.repeat( 100 ),
+			'pages'
+		);
+		await page.evaluate( () => window.setUserSetting( 'editor', 'html' ) );
+		await openClassicEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		expect( await page.evaluate( () => window.scrollY ) ).toBe( 0 );
+		await page.locator( `${ editor } .cm-line` ).nth( 2 ).click();
+		await page.keyboard.type( 'typed' );
+		const cursor = await cursorPosition( page );
+		await Promise.all( [
+			page.waitForURL( /message=/ ),
+			page.keyboard.press( 'ControlOrMeta+s' ),
+		] );
+		await expect( codeMirror( page, editor ) ).toBeFocused();
+		// once the editor has settled
+		await page.waitForTimeout( 1000 );
+		expect( await page.evaluate( () => window.scrollY ) ).toBe( 0 );
+		await expect( page.locator( '#message' ) ).toBeInViewport();
+		expect( await cursorPosition( page ) ).toBe( cursor );
+	} );
+
+	// just past the title, where the first lines are still in view, and further down
+	for ( const [ place, scrollTo, row ] of [
+		[ 'near the top', 200, 12 ],
+		[ 'deep in the code', 1500, 60 ],
+	] as const ) {
+		test( `keeps the code where it was over several saves, ${ place }`, async ( {
+			page,
+		} ) => {
+			await page.setViewportSize( { width: 1300, height: 900 } );
+			const id = await createPost(
+				page,
+				Array.from(
+					{ length: 200 },
+					( _, line ) =>
+						`<p>row ${ line }${ line % 9 ? '' : ' long'.repeat( 80 ) }</p>`
+				).join( '\n' ),
+				'pages'
+			);
+			await page.evaluate( () =>
+				window.setUserSetting( 'editor', 'html' )
+			);
+			await openClassicEditor(
+				page,
+				`/wp-admin/post.php?post=${ id }&action=edit`
+			);
+			await page.waitForTimeout( 500 );
+			await page.evaluate(
+				( top ) => window.scrollTo( 0, top ),
+				scrollTo
+			);
+			const line = page.locator( `${ editor } .cm-line`, {
+				hasText: new RegExp( `^<p>row ${ row }(?!\\d)` ),
+			} );
+			await line.click();
+			const lineTop = async () => ( await line.boundingBox() )!.y;
+			await page.waitForTimeout( 500 );
+			const before = await lineTop();
+			for ( let i = 0; i < 3; i++ ) {
+				await page.keyboard.type( 'x' );
+				await page.evaluate( () => {
+					window.heshSaveStarted = true;
+				} );
+				await page.keyboard.press( 'ControlOrMeta+s' );
+				await page.waitForFunction(
+					() =>
+						! window.heshSaveStarted &&
+						document.readyState === 'complete'
+				);
+				await expect( codeMirror( page, editor ) ).toBeFocused();
+				await page.waitForTimeout( 700 );
+				expect( Math.abs( ( await lineTop() ) - before ) ).toBeLessThan(
+					3
+				);
+			}
+			expect( await textareaValue( page ) ).toContain( 'xxx' );
+		} );
+	}
+
+	// a post with a remembered place far down, and a backup like a crashed tab leaves
+	async function createPostWithBackup( page: Page ): Promise< number > {
+		const content = Array.from(
+			{ length: 200 },
+			( _, row ) => `<p>row ${ row }</p>`
+		).join( '\n' );
+		const id = await createPost( page, content, 'pages' );
+		await page.evaluate(
+			( [ postId, text ] ) => {
+				window.setUserSetting( 'editor', 'html' );
+				localStorage.setItem(
+					`hesh-selection-${ postId }`,
+					JSON.stringify( { anchor: 2000, head: 2000, top: 1900 } )
+				);
+				// what autosave.js keeps for a tab that crashed
+				const blog = window.autosaveL10n.blog_id;
+				sessionStorage.setItem(
+					`wp-autosave-${ blog }`,
+					JSON.stringify( {
+						[ `post_${ postId }` ]: {
+							post_id: postId,
+							post_title: 'Test',
+							content: `${ text }\nunsaved`,
+							excerpt: '',
+							save_time: Date.now(),
+							status: 'draft',
+						},
+					} )
+				);
+			},
+			[ id, content ] as const
+		);
+		return id;
+	}
+
+	test( 'shows the notice about a newer backup in the browser, wherever the cursor was', async ( {
+		page,
+	} ) => {
+		const id = await createPostWithBackup( page );
+		await openClassicEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await expect( codeMirror( page, editor ) ).toBeFocused();
+		await page.waitForTimeout( 1000 );
+		await expect(
+			page.locator( '#local-storage-notice' )
+		).toBeInViewport();
+		expect( await cursorPosition( page ) ).toBe( 2000 );
+
+		// and goes back to the code once there is nothing to restore
+		await page.addInitScript( () => sessionStorage.clear() );
+		await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+		await expect( codeMirror( page, editor ) ).toBeFocused();
+		await expect( page.locator( '#local-storage-notice' ) ).toBeHidden();
+		await expect(
+			page.locator( `${ editor } .cm-activeLine` )
+		).toBeInViewport();
+	} );
+
+	test( 'forgets the old place after scrolling away from a backup notice and back', async ( {
+		page,
+	} ) => {
+		const id = await createPostWithBackup( page );
+		await openClassicEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await expect( codeMirror( page, editor ) ).toBeFocused();
+		await expect( page.locator( '#local-storage-notice' ) ).toBeVisible();
+		const savedTop = () =>
+			page.evaluate(
+				( postId ) =>
+					JSON.parse(
+						localStorage.getItem( `hesh-selection-${ postId }` )!
+					).top,
+				id
+			);
+		// not visited yet
+		await page.waitForTimeout( 500 );
+		expect( await savedTop() ).toBe( 1900 );
+		await page.evaluate( () => window.scrollTo( 0, 700 ) );
+		await expect.poll( savedTop ).not.toBe( 1900 );
+		await page.evaluate( () => window.scrollTo( 0, 0 ) );
+		await expect.poll( savedTop ).toBe( 0 );
+	} );
+
+	test( 'saves with Ctrl+S while the Publish box is collapsed', async ( {
+		page,
+	} ) => {
+		const id = await createPost( page, '<p>saved</p>', 'pages' );
+		await openClassicEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		// like a click on its title, which WordPress would remember for the user
+		await page
+			.locator( '#submitdiv' )
+			.evaluate( ( box ) => box.classList.add( 'closed' ) );
+		await expect( page.locator( '#save-post' ) ).toBeHidden();
+		await codeMirror( page, editor ).click();
+		await page.keyboard.type( 'typed' );
+		await Promise.all( [
+			page.waitForURL( /message=10/ ), // "draft updated", not published
+			page.keyboard.press( 'ControlOrMeta+s' ),
+		] );
+		expect( await textareaValue( page ) ).toContain( 'typed' );
+	} );
+
+	for ( const [ panel, open, field ] of [
+		[ 'search panel', 'ControlOrMeta+f', 'input[name=search]' ],
+		[ 'go to line panel', 'ControlOrMeta+Alt+g', 'input[name=line]' ],
+	] as const ) {
+		test( `saves with Ctrl+S from the ${ panel }`, async ( { page } ) => {
+			const id = await createPost( page, '<p>saved</p>', 'pages' );
+			await openClassicEditor(
+				page,
+				`/wp-admin/post.php?post=${ id }&action=edit`
+			);
+			await codeMirror( page, editor ).click();
+			await page.keyboard.type( 'typed' );
+			await page.keyboard.press( open );
+			await expect(
+				page.locator( `${ editor } .cm-panels ${ field }` )
+			).toBeFocused();
+			await Promise.all( [
+				page.waitForURL( /message=10/, { timeout: 15000 } ),
+				page.keyboard.press( 'ControlOrMeta+s' ),
+			] );
+			expect( await textareaValue( page ) ).toContain( 'typed' );
+		} );
+	}
+
+	test( 'searches on with Emacs Ctrl+S in the search panel on Windows', async ( {
+		page,
+	} ) => {
+		await page.addInitScript( () => {
+			Object.defineProperty( Navigator.prototype, 'platform', {
+				get: () => 'Win32',
+			} );
+		} );
+		await saveSettings( page, { keyMap: 'emacs' } );
+		const id = await createPost( page, '<p>one one one</p>', 'pages' );
+		await openClassicEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await codeMirror( page, editor ).click();
+		await page.evaluate( () => {
+			window.heshSaveStarted = false;
+			document
+				.getElementById( 'post' )!
+				.addEventListener( 'submit', () => {
+					window.heshSaveStarted = true;
+				} );
+		} );
+		await page.keyboard.press( 'Control+s' );
+		await expect(
+			page.locator( `${ editor } .cm-search input[name=search]` )
+		).toBeFocused();
+		await page.keyboard.type( 'one' );
+		const selectedMatch = () =>
+			page
+				.locator( `${ editor } .cm-searchMatch` )
+				.evaluateAll( ( matches ) =>
+					matches.findIndex( ( match ) =>
+						match.classList.contains( 'cm-searchMatch-selected' )
+					)
+				);
+		await page.keyboard.press( 'Control+s' );
+		await expect.poll( selectedMatch ).toBe( 0 );
+		await page.keyboard.press( 'Control+s' );
+		await expect.poll( selectedMatch ).toBe( 1 );
+		// and leaves nothing to the browser when there is no match
+		await page.keyboard.type( 'zzz' );
+		await page.evaluate( () => {
+			window.addEventListener( 'keydown', ( event ) => {
+				document.body.dataset.lastKey = `${ event.key } ${ event.defaultPrevented }`;
+			} );
+		} );
+		for ( const key of [ 's', 'r' ] ) {
+			await page.keyboard.press( `Control+${ key }` );
+			await expect( page.locator( 'body' ) ).toHaveAttribute(
+				'data-last-key',
+				`${ key } true`
+			);
+		}
+		expect( await page.evaluate( () => window.heshSaveStarted ) ).toBe(
+			false
+		);
+	} );
+
+	test( 'autosaves with Ctrl+S when there is no button to save with', async ( {
+		page,
+	} ) => {
+		const id = await createPost( page, '<p>saved</p>', 'pages' );
+		await openClassicEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		// a plugin that hides the whole box, which must not be pressed unseen
+		await page
+			.locator( '#submitdiv' )
+			.evaluate( ( box ) => ( box.style.display = 'none' ) );
+		await codeMirror( page, editor ).click();
+		await page.keyboard.type( 'typed' );
+		const [ request ] = await Promise.all( [
+			page.waitForRequest(
+				( sent ) =>
+					/admin-ajax\.php/.test( sent.url() ) &&
+					/wp_autosave/.test( sent.postData() ?? '' ),
+				{ timeout: 10000 }
+			),
+			page.keyboard.press( 'ControlOrMeta+s' ),
+		] );
+		expect( request.postData() ).toContain( 'typed' );
 	} );
 
 	test( 'undo doesn’t reach back across a visit to the Visual tab', async ( {

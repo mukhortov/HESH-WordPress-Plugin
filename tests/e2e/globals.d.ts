@@ -37,5 +37,7 @@ interface Window {
 	tinymce?: { get: ( id: string ) => { initialized?: boolean } | null };
 	switchEditors: { go: ( id: string, mode: 'tmce' | 'html' ) => void };
 	setUserSetting: ( name: string, value: string ) => void;
+	/** From autosave.js, on Classic editor screens. */
+	autosaveL10n: { blog_id: string };
 	getUserSetting: ( name: string ) => string | undefined;
 }

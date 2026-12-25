@@ -459,6 +459,39 @@ test.describe( 'block editor Code Editor', () => {
 		);
 	} );
 
+	test( 'starts for a user who disabled the visual editor in their profile', async ( {
+		page,
+	} ) => {
+		const id = await createPost( page, '<p>Hi [gallery ids="1,2"]</p>' );
+		await page.setExtraHTTPHeaders( { 'X-Hesh-E2e-No-Visual': '1' } );
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		// WordPress still counts the visual editor as the one that is open
+		await expect( codeMirror( page, editor ) ).toBeVisible();
+		await expect(
+			page.locator( 'textarea.editor-post-text-editor' )
+		).toBeHidden();
+		await expect(
+			page.locator( `${ editor } .hesh-settings-row button` ).first()
+		).toBeVisible();
+
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+End' );
+		await page.keyboard.type( 'typed' );
+		expect( await editedContent( page ) ).toContain( 'typed' );
+		await page.keyboard.press( 'ControlOrMeta+s' );
+		await expect
+			.poll( () =>
+				page.evaluate(
+					() => ! wp.data.select( 'core/editor' ).isEditedPostDirty()
+				)
+			)
+			.toBe( true );
+		await page.setExtraHTTPHeaders( {} );
+	} );
+
 	test( 'redoes with Ctrl+Shift+Z on Windows', async ( { page } ) => {
 		// CodeMirror reads the platform when it loads
 		await page.addInitScript( () => {
@@ -612,6 +645,89 @@ test.describe( 'block editor Code Editor', () => {
 		expect( ( await panel.boundingBox() )!.y ).toBeGreaterThanOrEqual(
 			( await toolbarBottom() ) - 1
 		);
+	} );
+
+	test( 'keeps the code where it was when code view opens again', async ( {
+		page,
+	} ) => {
+		// lines of many lengths, some of which wrap elsewhere without line numbers
+		await page.setViewportSize( { width: 390, height: 800 } );
+		const id = await createPost(
+			page,
+			Array.from(
+				{ length: 150 },
+				( _, line ) =>
+					`<p>row ${ line }${ ' some words'.repeat(
+						( line * 7 ) % 40
+					) }</p>`
+			).join( '\n' )
+		);
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await setEditorMode( page, 'text' );
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+End' );
+		await page.waitForTimeout( 500 );
+		const line = page.locator( `${ editor } .cm-activeLine` );
+		const lineTop = async () => ( await line.boundingBox() )!.y;
+		const before = await lineTop();
+		for ( let i = 0; i < 4; i++ ) {
+			await setEditorMode( page, 'visual' );
+			await expect( page.locator( editor ) ).toHaveCount( 0 );
+			await setEditorMode( page, 'text' );
+			await expect( line ).toBeInViewport();
+			await page.waitForTimeout( 700 );
+			expect( Math.abs( ( await lineTop() ) - before ) ).toBeLessThan(
+				3
+			);
+		}
+	} );
+
+	test( 'opens at the top when WordPress offers a newer autosave', async ( {
+		page,
+	} ) => {
+		const id = await createPost(
+			page,
+			Array.from(
+				{ length: 200 },
+				( _, line ) => `<p>row ${ line }</p>`
+			).join( '\n' )
+		);
+		await page.evaluate( async ( postId ) => {
+			const path = `/wp/v2/posts/${ postId }`;
+			await wp.apiFetch( {
+				path,
+				method: 'POST',
+				data: { status: 'publish' },
+			} );
+			await wp.apiFetch( {
+				path: `${ path }/autosaves`,
+				method: 'POST',
+				data: { title: 'Test', content: '<p>newer</p>', excerpt: '' },
+			} );
+			localStorage.setItem(
+				`hesh-selection-${ postId }`,
+				JSON.stringify( {
+					anchor: 2000,
+					head: 2000,
+					top: 1900,
+					offset: 60,
+				} )
+			);
+		}, id );
+		await page.setExtraHTTPHeaders( { 'X-Hesh-E2e-No-Visual': '1' } );
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await expect( codeMirror( page, editor ) ).toBeVisible();
+		await page.waitForTimeout( 1000 );
+		await expect(
+			page.locator( 'a, button', { hasText: 'View the autosave' } )
+		).toBeInViewport();
+		await page.setExtraHTTPHeaders( {} );
 	} );
 
 	test( 'keeps the settings panel on screen at phone width', async ( {

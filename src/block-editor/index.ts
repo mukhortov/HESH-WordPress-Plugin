@@ -26,8 +26,13 @@ interface EditorSelectors {
 	/** The post as last loaded or saved, an empty object if there is none. */
 	getCurrentPost: () => { id?: number | string };
 	getEditedPostContent: () => string;
+	getEditorSettings: () => { richEditingEnabled: boolean };
 	/** core/editor since WordPress 6.6 */
 	getEditorMode?: () => string;
+}
+
+interface NoticesSelectors {
+	getNotices: () => { status: string; type: string }[];
 }
 
 interface CoreSelectors {
@@ -58,6 +63,11 @@ const editorStore = () => select( 'core/editor' ) as unknown as EditorSelectors;
 
 function editorMode(): string {
 	const store = editorStore();
+	// With the visual editor disabled in the user's profile, WordPress shows the
+	// code editor whichever mode is stored, and no button to switch.
+	if ( ! store.getEditorSettings().richEditingEnabled ) {
+		return 'text';
+	}
 	if ( typeof store.getEditorMode === 'function' ) {
 		return store.getEditorMode();
 	}
@@ -266,9 +276,7 @@ function mountSettings(
 		.closest( '.editor-text-editor, .edit-post-text-editor' )
 		?.querySelector( toolbarSelector );
 	const slot = document.createElement( 'div' );
-	slot.className = toolbar
-		? 'hesh-toolbar-settings'
-		: 'hesh-floating-settings';
+	slot.className = toolbar ? 'hesh-toolbar-settings' : 'hesh-settings-row';
 	if ( toolbar ) {
 		toolbar.insertBefore( slot, toolbar.lastElementChild );
 	} else {
@@ -279,6 +287,21 @@ function mountSettings(
 		unmount();
 		slot.remove();
 	};
+}
+
+// Whether code view has opened since the page loaded.
+let opened = false;
+
+// A notice at the top of the page, such as WordPress's offer to restore a newer
+// version of the post. Opening the post shouldn't scroll away from it.
+function hasWarning(): boolean {
+	const store = select( 'core/notices' ) as unknown as
+		NoticesSelectors | undefined;
+	return !! store
+		?.getNotices()
+		.some(
+			( { status, type } ) => status === 'warning' && type !== 'snackbar'
+		);
 }
 
 async function start( textarea: HTMLTextAreaElement ): Promise< void > {
@@ -363,7 +386,8 @@ async function start( textarea: HTMLTextAreaElement ): Promise< void > {
 		},
 	};
 	pull(); // anything typed into the textarea while CodeMirror loaded
-	restoreSelection( editor.view, postId );
+	restoreSelection( editor.view, postId, opened || ! hasWarning() );
+	opened = true;
 }
 
 function stop(): void {
@@ -372,8 +396,9 @@ function stop(): void {
 	}
 	const { editor, container, cleanup } = session;
 	session = null;
-	cleanup();
+	// first, it saves the scroll position, which the textarea coming back changes
 	editor.destroy();
+	cleanup();
 	container.remove();
 }
 
