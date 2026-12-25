@@ -1046,9 +1046,15 @@ test.describe( 'Classic editor Text tab', () => {
 		// not visited yet
 		await page.waitForTimeout( 500 );
 		expect( await savedTop() ).toBe( 1900 );
-		await page.evaluate( () => window.scrollTo( 0, 700 ) );
-		await expect.poll( savedTop ).not.toBe( 1900 );
-		await page.evaluate( () => window.scrollTo( 0, 0 ) );
+		// back again before the place in between is saved
+		await page.evaluate( async () => {
+			const nextFrame = () =>
+				new Promise( ( resolve ) => requestAnimationFrame( resolve ) );
+			window.scrollTo( 0, 700 );
+			await nextFrame();
+			await nextFrame();
+			window.scrollTo( 0, 0 );
+		} );
 		await expect.poll( savedTop ).toBe( 0 );
 	} );
 

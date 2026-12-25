@@ -126,13 +126,24 @@ function visiblePlace( view: EditorView ): Pick< Saved, 'top' | 'offset' > {
 function settle( view: EditorView, pos: number, offset: number ): void {
 	const { doc, selection } = view.state;
 	let frames = 5;
+	// Scroll events don't tell the user's scrolling from this one, their input does.
+	const controller = new AbortController();
+	for ( const type of [ 'wheel', 'touchmove', 'pointerdown', 'keydown' ] ) {
+		window.addEventListener( type, () => controller.abort(), {
+			capture: true,
+			passive: true,
+			signal: controller.signal,
+		} );
+	}
 	const correct = () => {
-		// stop if the user has started working
+		// stop if the user has started scrolling or working
 		if (
+			controller.signal.aborted ||
 			! isShown( view ) ||
 			view.state.doc !== doc ||
 			! view.state.selection.eq( selection )
 		) {
+			controller.abort();
 			return;
 		}
 		const { scroller, scrollerTop } = findScroller( view );
@@ -145,6 +156,8 @@ function settle( view: EditorView, pos: number, offset: number ): void {
 		}
 		if ( --frames ) {
 			window.requestAnimationFrame( correct );
+		} else {
+			controller.abort();
 		}
 	};
 	window.requestAnimationFrame( correct );
@@ -234,12 +247,7 @@ export function rememberSelection( postId: number ): Extension {
 				}
 				let place: Pick< Saved, 'top' | 'offset' >;
 				if ( shown ) {
-					place = visiblePlace( view );
-					if ( place.offset === undefined ) {
-						place = unvisited.get( view ) ?? place;
-					} else {
-						unvisited.delete( view );
-					}
+					place = unvisited.get( view ) ?? visiblePlace( view );
 				} else {
 					const { top, offset } = read( postId ) ?? { top: 0 };
 					place = { top, offset };
@@ -253,7 +261,14 @@ export function rememberSelection( postId: number ): Extension {
 		},
 		{
 			eventHandlers: {
-				scroll() {
+				// also called when nothing scrolled, but the code came into view
+				scroll( _event, view ) {
+					if (
+						isShown( view ) &&
+						findScroller( view ).scroller.scrollTop > 0
+					) {
+						unvisited.delete( view );
+					}
 					this.schedule();
 				},
 			},
