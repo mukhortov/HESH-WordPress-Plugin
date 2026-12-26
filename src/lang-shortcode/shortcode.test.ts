@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { TreeFragment, IterMode, type Tree } from '@lezer/common';
-import { highlightTree, classHighlighter } from '@lezer/highlight';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TreeCursor, TreeFragment, IterMode, type Tree } from '@lezer/common';
+import {
+	classHighlighter,
+	highlightTree,
+	tagHighlighter,
+	tags,
+} from '@lezer/highlight';
 import { shortcodeLanguage, unmatchedCloseTags, wordpressPost } from './index';
 
 // the "Sample Text for testing" block in README.md
@@ -71,9 +76,9 @@ function nodePath(
 }
 
 function unmatched( text: string ): string[] {
-	return unmatchedCloseTags( shortcodeParser.parse( text ), ( from, to ) =>
-		text.slice( from, to )
-	).map( ( { from, to } ) => text.slice( from, to ) );
+	return unmatchedCloseTags( shortcodeParser.parse( text ), text ).map(
+		( { from, to } ) => text.slice( from, to )
+	);
 }
 
 describe( 'shortcode parser on the README sample', () => {
@@ -442,5 +447,77 @@ describe( 'incremental parsing', () => {
 			}
 		);
 		expect( names.has( 'Element' ) ).toBe( false );
+	} );
+} );
+
+// see bin/lezer-ranges-loader.cjs
+describe( 'posts with thousands of shortcodes', () => {
+	const post = Array.from(
+		{ length: 3000 },
+		( _, i ) =>
+			`<p style="width: ${ i }px">[icon id="${ i }"] <b>Text</b> [sale]</p>\n`
+	).join( '' );
+	const tree = mixedParser.parse( post );
+
+	afterEach( () => {
+		vi.restoreAllMocks();
+	} );
+
+	it( 'highlights the end without going through the whole post', () => {
+		const from = post.length - 2000;
+		const tokens = ( start: number ) => {
+			const found: string[] = [];
+			highlightTree(
+				tree,
+				classHighlighter,
+				( a, b, classes ) => {
+					if ( b > from ) {
+						found.push(
+							`${ Math.max( a, from ) }-${ b } ${ classes }`
+						);
+					}
+				},
+				start
+			);
+			return found;
+		};
+		const expected = tokens( 0 );
+		const next = vi.spyOn( TreeCursor.prototype, 'nextSibling' );
+		expect( tokens( from ) ).toEqual( expected );
+		expect( expected.length ).toBeGreaterThan( 100 );
+		// 390,000 steps when it starts at the top for each piece of text
+		expect( next.mock.calls.length ).toBeLessThan( 3000 );
+	} );
+
+	it( 'gives a name in a script the same colour wherever the screen starts', () => {
+		const properties = Array.from(
+			{ length: 150 },
+			( _, i ) => `  a${ i }: ${ i },\n`
+		).join( '' );
+		const text = `<script>\nstart(new Slider({\n${ properties }}),\noptions,\nlast);\n</script>`;
+		const highlighter = tagHighlighter( [
+			{ tag: tags.function( tags.variableName ), class: 'function' },
+			{ tag: tags.variableName, class: 'variable' },
+		] );
+		const script = mixedParser.parse( text );
+		const classOf = ( name: string, start: number ) => {
+			const at = text.indexOf( name );
+			let found = '';
+			highlightTree(
+				script,
+				highlighter,
+				( from, to, classes ) => {
+					if ( from <= at && to > at ) {
+						found = classes;
+					}
+				},
+				start
+			);
+			return found;
+		};
+		for ( const name of [ 'options', 'last' ] ) {
+			expect( classOf( name, 0 ) ).toBe( 'variable' );
+			expect( classOf( name, text.indexOf( name ) ) ).toBe( 'variable' );
+		}
 	} );
 } );

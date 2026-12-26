@@ -16,6 +16,11 @@ module.exports = {
 				test: /[\\/]@replit[\\/]codemirror-emacs[\\/].*\.js$/,
 				use: require.resolve( './bin/emacs-bindings-loader.cjs' ),
 			},
+			{
+				// keeps posts with thousands of shortcodes fast
+				test: /[\\/]@lezer[\\/](common|lr|highlight)[\\/]dist[\\/]index\.js$/,
+				use: require.resolve( './bin/lezer-ranges-loader.cjs' ),
+			},
 		],
 	},
 	optimization: {

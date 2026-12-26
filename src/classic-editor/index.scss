@@ -9,6 +9,9 @@
 
 	#content.hesh-textarea {
 		visibility: hidden;
+		// It gets the whole post after every key. Without this the browser also
+		// laid that text out each time, which took longer than all the rest.
+		content-visibility: hidden;
 	}
 }
 
