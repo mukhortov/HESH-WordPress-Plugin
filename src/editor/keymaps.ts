@@ -13,7 +13,7 @@ export function loadKeyMap( id: KeyMapId ): Promise< Extension > {
 	switch ( id ) {
 		case 'vim':
 			return import(
-				/* webpackChunkName: "keymap-vim" */ '@replit/codemirror-vim'
+				/* webpackChunkName: "keymap-vim" */ './keymap-vim'
 			).then( ( m ) => m.vim() );
 		case 'emacs':
 			return import(

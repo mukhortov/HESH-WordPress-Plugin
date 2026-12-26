@@ -173,10 +173,18 @@ class HESH_Settings {
 	 * users endpoint or the REST API.
 	 */
 	public static function ajax_save() {
-		// apiFetch sends the REST nonce, and gets a new one and tries again on this error code
-		$nonce = isset( $_SERVER['HTTP_X_WP_NONCE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_WP_NONCE'] ) ) : '';
-		if ( ! wp_verify_nonce( $nonce, 'wp_rest' ) ) {
-			wp_send_json( array( 'code' => 'rest_cookie_invalid_nonce' ), 403 );
+		$nonce = isset( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : null;
+		// The settings panel gets a new nonce and tries once more on this error code
+		$error = 'hesh_invalid_nonce';
+		if ( null === $nonce && isset( $_SERVER['HTTP_X_WP_NONCE'] ) ) {
+			// A page opened before the plugin was updated: up to 3.0.4 the nonce was only in
+			// the header, and on this code apiFetch tries again itself. It does so without
+			// end, so it is not for requests that lost the header.
+			$nonce = sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_WP_NONCE'] ) );
+			$error = 'rest_cookie_invalid_nonce';
+		}
+		if ( ! wp_verify_nonce( (string) $nonce, 'wp_rest' ) ) {
+			wp_send_json( array( 'code' => $error ), 403 );
 		}
 
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON, sanitize() checks every value

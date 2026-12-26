@@ -230,6 +230,23 @@ test.describe( 'Classic editor Text tab', () => {
 		).toBe( 'typed while loading'.length );
 	} );
 
+	test( 'Vim keys keep emoji whole', async ( { page } ) => {
+		await saveSettings( page, { keyMap: 'vim' } );
+		await openClassicEditor( page );
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'i' );
+		await page.keyboard.insertText( 'a😀b😀c😀d' );
+		await page.keyboard.press( 'Escape' );
+		// on the d: delete the emoji before it and put it back after it
+		await page.keyboard.type( 'Xp' );
+		await expect.poll( () => textareaValue( page ) ).toBe( 'a😀b😀cd😀' );
+		// replace the first two characters, then copy the emoji that follows
+		await page.keyboard.type( '0RXY' );
+		await page.keyboard.press( 'Escape' );
+		await page.keyboard.type( 'llylp' );
+		await expect.poll( () => textareaValue( page ) ).toBe( 'XYb😀😀cd😀' );
+	} );
+
 	test( 'Quicktags buttons work on the CodeMirror selection', async ( {
 		page,
 	} ) => {
@@ -1351,6 +1368,78 @@ test.describe( 'Classic editor Text tab', () => {
 		await expect(
 			page.getByText( 'Your settings could not be saved.' )
 		).toHaveCount( 0 );
+	} );
+
+	for ( const [ name, nonce, saves ] of [
+		// some proxies and security plugins do
+		[ 'saves the theme when the nonce header is removed', '', true ],
+		[ 'stops trying to save when every nonce is refused', 'old', false ],
+	] as const ) {
+		test( name, async ( { page } ) => {
+			let requests = 0;
+			await page.route( '**/admin-ajax.php?*', async ( route ) => {
+				const url = route.request().url();
+				if ( url.includes( 'action=hesh_save_settings' ) ) {
+					requests++;
+					const headers = { ...route.request().headers() };
+					delete headers[ 'x-wp-nonce' ];
+					await route.continue( { headers } );
+				} else if ( nonce && url.includes( 'action=rest-nonce' ) ) {
+					// a cached response, say
+					await route.fulfill( { body: nonce } );
+				} else {
+					await route.continue();
+				}
+			} );
+			await openClassicEditor( page );
+			if ( nonce ) {
+				await page.evaluate( ( value ) => {
+					wp.apiFetch.nonceMiddleware!.nonce = value;
+				}, nonce );
+			}
+			await page
+				.getByRole( 'button', { name: 'Code editor settings' } )
+				.click();
+			await page.getByLabel( 'Theme' ).selectOption( 'nord' );
+			if ( saves ) {
+				await expect
+					.poll(
+						async () =>
+							( await getState( page ) ).meta.hesh_settings
+					)
+					.toMatchObject( { theme: 'nord' } );
+				expect( requests ).toBe( 1 );
+				return;
+			}
+			await expect(
+				page.getByText( 'Your settings could not be saved.' )
+			).toBeVisible();
+			expect( requests ).toBe( 2 );
+			// and it stays that way
+			await page.waitForTimeout( 1000 );
+			expect( requests ).toBe( 2 );
+		} );
+	}
+
+	test( 'saves settings from a page opened before the plugin was updated', async ( {
+		page,
+	} ) => {
+		await openClassicEditor( page );
+		// the request of 3.0.4, with a nonce that ran out
+		const saved = await page.evaluate( () => {
+			wp.apiFetch.nonceMiddleware!.nonce = 'expired';
+			return wp.apiFetch< { theme: string } >( {
+				url: window.heshConfig!.saveUrl,
+				method: 'POST',
+				body: new URLSearchParams( {
+					settings: JSON.stringify( { theme: 'nord' } ),
+				} ),
+			} as never );
+		} );
+		expect( saved.theme ).toBe( 'nord' );
+		expect( ( await getState( page ) ).meta.hesh_settings ).toMatchObject( {
+			theme: 'nord',
+		} );
 	} );
 
 	test( 'shows the cursor clearly in the Eclipse and Solarized Dark themes', async ( {
