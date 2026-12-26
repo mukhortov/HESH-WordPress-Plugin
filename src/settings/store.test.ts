@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const apiFetch = vi.fn();
+const apiFetch = Object.assign( vi.fn(), {
+	nonceEndpoint: '/wp-admin/admin-ajax.php?action=rest-nonce',
+	nonceMiddleware: { nonce: '' },
+} );
 vi.mock( '@wordpress/api-fetch', () => ( { default: apiFetch } ) );
 
 const saveUrl = '/wp-admin/admin-ajax.php?action=hesh_save_settings';
@@ -26,8 +29,14 @@ const sentThemes = () =>
 		( [ options ] ) => JSON.parse( options.body.get( 'settings' ) ).theme
 	);
 
+const sentNonces = () =>
+	apiFetch.mock.calls.map( ( [ options ] ) =>
+		options.body.get( '_wpnonce' )
+	);
+
 describe( 'settings store', () => {
 	beforeEach( () => {
+		apiFetch.nonceMiddleware.nonce = 'first';
 		vi.useFakeTimers();
 		apiFetch.mockReset();
 		apiFetch.mockResolvedValue( {} );
@@ -105,5 +114,37 @@ describe( 'settings store', () => {
 		await store.save();
 		expect( sentThemes() ).toEqual( [ 'nord', 'nord' ] );
 		expect( store.getState().status ).toBe( 'saved' );
+	} );
+
+	it( 'renews a nonce that ran out, and saves', async () => {
+		const store = await loadStore();
+		const fetchNonce = vi.fn( async () => new Response( 'second' ) );
+		vi.stubGlobal( 'fetch', fetchNonce );
+		apiFetch.mockRejectedValueOnce( { code: 'hesh_invalid_nonce' } );
+		store.updateSettings( { theme: 'nord' } );
+		await vi.advanceTimersByTimeAsync( 500 );
+		expect( fetchNonce ).toHaveBeenCalledWith( apiFetch.nonceEndpoint );
+		expect( sentNonces() ).toEqual( [ 'first', 'second' ] );
+		expect( store.getState().status ).toBe( 'saved' );
+	} );
+
+	it.each( [
+		[ 'the new nonce is refused too', () => new Response( 'stale' ), 2 ],
+		[
+			'there is no new nonce',
+			() => new Response( '0', { status: 400 } ),
+			1,
+		],
+	] )( 'gives up when %s', async ( _, nonceResponse, requests ) => {
+		const store = await loadStore();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn( async () => nonceResponse() )
+		);
+		apiFetch.mockRejectedValue( { code: 'hesh_invalid_nonce' } );
+		store.updateSettings( { theme: 'nord' } );
+		await vi.advanceTimersByTimeAsync( 500 );
+		expect( apiFetch ).toHaveBeenCalledTimes( requests );
+		expect( store.getState().status ).toBe( 'error' );
 	} );
 } );

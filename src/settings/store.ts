@@ -54,13 +54,42 @@ export function updateSettings( changes: Partial< Settings > ): void {
 	saveTimer = setTimeout( save, 500 );
 }
 
-function request( settings: Settings, keepalive = false ): Promise< unknown > {
-	return apiFetch( {
-		url: getConfig().saveUrl,
-		method: 'POST',
-		body: new URLSearchParams( { settings: JSON.stringify( settings ) } ),
-		keepalive,
-	} );
+async function request(
+	settings: Settings,
+	keepalive = false
+): Promise< unknown > {
+	const send = () =>
+		apiFetch( {
+			url: getConfig().saveUrl,
+			method: 'POST',
+			body: new URLSearchParams( {
+				settings: JSON.stringify( settings ),
+				// apiFetch sends it in a header, which some servers drop
+				_wpnonce: apiFetch.nonceMiddleware?.nonce ?? '',
+			} ),
+			keepalive,
+		} );
+	try {
+		return await send();
+	} catch ( error ) {
+		const { nonceEndpoint, nonceMiddleware } = apiFetch;
+		if (
+			( error as { code?: string } | null )?.code !==
+				'hesh_invalid_nonce' ||
+			! nonceEndpoint ||
+			! nonceMiddleware
+		) {
+			throw error;
+		}
+		// The nonce ran out, on a page left open: get a new one and try again, once.
+		// For the REST API's own error code apiFetch does this without end.
+		const response = await fetch( nonceEndpoint );
+		if ( ! response.ok ) {
+			throw error;
+		}
+		nonceMiddleware.nonce = await response.text();
+		return send();
+	}
 }
 
 /**

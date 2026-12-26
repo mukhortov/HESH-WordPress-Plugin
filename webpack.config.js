@@ -18,6 +18,17 @@ module.exports = {
 			},
 		],
 	},
+	optimization: {
+		...defaultConfig.optimization,
+		splitChunks: {
+			...defaultConfig.optimization.splitChunks,
+			cacheGroups: {
+				...defaultConfig.optimization.splitChunks.cacheGroups,
+				// one file for each keymap, together with its package
+				defaultVendors: false,
+			},
+		},
+	},
 	// CodeMirror with the HTML, CSS and JavaScript parsers is about 570 KiB,
 	// themes and keymaps are loaded separately when they are used
 	performance: {
