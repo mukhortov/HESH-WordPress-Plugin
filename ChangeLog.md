@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.4
+
+Fixes edits that could be lost, highlighting that disappeared while editing, `Ctrl+S` and the scroll position.
+* Lost edits: with an invisible character on screen (a zero width space or byte order mark, for example), a _Replace all_ or _Undo_ further up could make CodeMirror throw in the middle of the update, and the change never reached the post.
+* Highlighting: HTML could lose its colours after an edit, and posts over 100,000 characters kept uncoloured lines. The visible code is now parsed first, and until it is done, also on slow computers. Typing in a 95 KB post takes about 18 ms per key instead of 102 ms.
+* Block editor: _Undo_ in the toolbar no longer adds blank lines to posts with Windows line ends, and a newer version of the post from the server is shown instead of being overwritten by the next key press.
+* Block editor: the plugin starts for users who disabled the visual editor in their profile. Their settings button is above the code.
+* Classic editor: `Ctrl+S`/`Cmd+S` saves when the _Publish_ box is collapsed, and from the search, go to line and Vim panels. When there is no button to save with, it autosaves, like WordPress's own textarea. With Emacs keys, `Ctrl+S` and `Ctrl+R` in the search panel no longer reach the browser when nothing matches.
+* Scroll position: the code comes back where it was after a save, or when code view opens again. It moved by several lines each time. Opening a post no longer scrolls away from WordPress's offer to restore a newer version of it.
+* GitHub downloads: 3.0.1, 3.0.2 and 3.0.3 had some files from an earlier version in them. The releases on WordPress.org were right.
+* Known limit: posts with around 8,000 shortcodes or more open more slowly than in 3.0.3.
+
 ## 3.0.3
 
 Brings the plugin's themes back to the Theme & Plugin file editors.
