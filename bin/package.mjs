@@ -66,7 +66,8 @@ for ( const file of files ) {
 for ( const folder of folders ) {
 	await cp( join( root, folder ), join( target, folder ), {
 		recursive: true,
-		filter: ( source ) => ! source.endsWith( '.map' ),
+		// no source maps, nor the files macOS Finder leaves in folders
+		filter: ( source ) => ! /(\.map|\.DS_Store)$/.test( source ),
 	} );
 }
 

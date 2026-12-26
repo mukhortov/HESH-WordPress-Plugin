@@ -9,7 +9,7 @@
 #   wordpress    commit the build to WordPress.org SVN trunk and tags/X.Y.Z
 #
 # Options:
-#   --dry-run       build and show what would be published, without publishing anything
+#   --dry-run       build, check and show what would be published, without publishing anything
 #   --yes           don't ask for confirmation before publishing
 #   --assets        also copy assets/ (banners, icons, screenshots) to the WordPress.org /assets folder,
 #                   deleting screenshots there that are no longer in assets/
@@ -85,6 +85,7 @@ need git ""
 need node "Install Node.js."
 need npm "Install Node.js."
 need rsync ""
+need shasum ""
 $want_github && need gh "Install the GitHub CLI: brew install gh"
 $want_wordpress && need svn "Install Subversion: brew install subversion"
 
@@ -105,6 +106,34 @@ set_mime_type() {
 		*.gif) svn propset --quiet svn:mime-type image/gif "$1" ;;
 		*.svg) svn propset --quiet svn:mime-type image/svg+xml "$1" ;;
 	esac
+}
+
+# Copies like rsync -a, but goes by what is in the files. rsync skips a file whose size and time (in
+# seconds) match, and one made or checked out right after the build often differs in the version only.
+# The copies get the current time, so that svn, which goes by size and time too, sees them as changed.
+sync_files() { rsync -a --checksum --no-times "$@"; }
+
+# prints a checksum and the name of each file in folder $1, except the WordPress.org images with $2 = no-assets
+list_files() {
+	(
+		cd "$1"
+		find . -type f ! -path './.gitignore' | LC_ALL=C sort | while IFS= read -r file; do
+			case "${2:-}:$file" in no-assets:./assets/*) continue ;; esac
+			shasum -a 256 "$file"
+		done
+	)
+}
+
+# stops the release unless folder $2, what $1 is about to get, has the same files as the build
+check_files() {
+	list_files "$build" "${3:-}" > "$work/expected.txt"
+	list_files "$2" "${3:-}" > "$work/actual.txt"
+	[ -s "$work/expected.txt" ] || die "Could not list the files of the build"
+	if ! diff "$work/expected.txt" "$work/actual.txt" > "$work/differences.txt"; then
+		sed -n 's/^[<>] [0-9a-f]*  \.\//    /p' "$work/differences.txt" | sort -u >&2
+		die "$1: these files are not the ones that were built. Nothing was published."
+	fi
+	info "Checked: all $(wc -l < "$work/expected.txt" | tr -d ' ') files are the ones that were built${3:+ (the images in assets/ are not compared)}"
 }
 
 # true if version $1 is newer than $2
@@ -246,7 +275,7 @@ info "Built into $build"
 if $do_github && ! $github_tag_exists; then
 	step "GitHub: preparing the $RELEASE_BRANCH branch"
 	git worktree add --quiet --detach "$release_tree" "$GIT_REMOTE/$RELEASE_BRANCH"
-	rsync -a --delete --exclude '/.git' --exclude '/.gitignore' "$build/" "$release_tree/"
+	sync_files --delete --exclude '/.git' --exclude '/.gitignore' "$build/" "$release_tree/"
 	git -C "$release_tree" add -A
 	if git -C "$release_tree" diff --cached --quiet; then
 		info "The $RELEASE_BRANCH branch already has this build"
@@ -254,6 +283,10 @@ if $do_github && ! $github_tag_exists; then
 		git -C "$release_tree" commit --quiet -m "updating to v$version"
 		git -C "$release_tree" --no-pager diff --stat HEAD~1 HEAD | sed 's/^/   /'
 	fi
+	# what was committed, which is what GitHub's downloads are made from
+	mkdir "$work/github-files"
+	git -C "$release_tree" archive HEAD | tar -x -C "$work/github-files"
+	check_files GitHub "$work/github-files"
 fi
 
 if $do_github; then
@@ -268,10 +301,10 @@ if $do_wordpress; then
 	step "WordPress.org: preparing SVN"
 	svn checkout --quiet --non-interactive --depth immediates "$SVN_URL" "$svn_copy"
 	svn update --quiet --non-interactive --set-depth infinity "$svn_copy/trunk"
-	rsync -a --delete --exclude '.svn' --exclude '/assets/' "$build/" "$svn_copy/trunk/"
+	sync_files --delete --exclude '.svn' --exclude '/assets/' "$build/" "$svn_copy/trunk/"
 	if $sync_assets && [ -d "$build/assets" ]; then
 		svn update --quiet --non-interactive --set-depth infinity "$svn_copy/assets"
-		rsync -a "$build/assets/" "$svn_copy/assets/"
+		sync_files "$build/assets/" "$svn_copy/assets/"
 		# screenshots that are gone from assets/, localised ones (screenshot-1-de_DE.png) too;
 		# banners and icons are only ever added or replaced
 		for file in "$svn_copy/assets"/screenshot-[0-9]*; do
@@ -298,6 +331,9 @@ if $do_wordpress; then
 		svn copy --quiet trunk "tags/$version"
 		svn status | sed 's/^/    /'
 	)
+	# without the files that svn doesn't know about
+	svn export --quiet --non-interactive "$svn_copy/tags/$version" "$work/wordpress-files"
+	check_files WordPress.org "$work/wordpress-files" no-assets
 fi
 
 # --- publish ------------------------------------------------------------------
