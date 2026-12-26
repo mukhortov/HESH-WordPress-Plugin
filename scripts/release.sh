@@ -133,7 +133,7 @@ check_files() {
 		sed -n 's/^[<>] [0-9a-f]*  \.\//    /p' "$work/differences.txt" | sort -u >&2
 		die "$1: these files are not the ones that were built. Nothing was published."
 	fi
-	info "Checked: all $(wc -l < "$work/expected.txt" | tr -d ' ') files are the ones that were built"
+	info "Checked: all $(wc -l < "$work/expected.txt" | tr -d ' ') files are the ones that were built${3:+ (the images in assets/ are not compared)}"
 }
 
 # true if version $1 is newer than $2

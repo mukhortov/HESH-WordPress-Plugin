@@ -136,6 +136,9 @@ describe( 'release to GitHub', () => {
 		const files = commitVersion( '1.0.1' );
 		const { status, output } = release( 'github' );
 		expect( { status, output } ).toMatchObject( { status: 0 } );
+		expect( output ).toContain(
+			'all 4 files are the ones that were built\n'
+		);
 		git( 'fetch', '-q', '--tags', 'origin' );
 		for ( const [ path, text ] of Object.entries( files ) ) {
 			expect( git( 'show', `v1.0.1:${ path }` ) ).toBe( text );
@@ -189,6 +192,9 @@ describe.skipIf( ! svn )( 'release to WordPress.org', () => {
 				: [ `trunk/${ path }`, `tags/1.0.1/${ path }` ];
 			expect( places.map( cat ) ).toEqual( places.map( () => text ) );
 		}
+		expect( output ).toContain(
+			'all 3 files are the ones that were built (the images in assets/ are not compared)'
+		);
 		expect(
 			run( 'svn', [ 'ls', '-R', `${ env.SVN_URL }/tags/1.0.1` ] )
 		).not.toMatch( /gone|assets/ );
