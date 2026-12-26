@@ -155,12 +155,9 @@ export function wordpressPost(
  * flagged. Opening tags are never errors, a shortcode may stand alone.
  *
  * @param tree A tree from the shortcode parser.
- * @param read Reads the document text between two positions.
+ * @param text The document.
  */
-export function unmatchedCloseTags(
-	tree: Tree,
-	read: ( from: number, to: number ) => string
-): Range[] {
+export function unmatchedCloseTags( tree: Tree, text: string ): Range[] {
 	const open: string[] = [];
 	const unmatched: Range[] = [];
 	const cursor = tree.cursor(
@@ -170,23 +167,32 @@ export function unmatchedCloseTags(
 	if ( ! cursor.firstChild() ) {
 		return unmatched;
 	}
+	// runs after every key, so this moves one cursor and makes no nodes
 	do {
-		if ( cursor.name !== 'OpenTag' && cursor.name !== 'CloseTag' ) {
+		const { name: type, from, to } = cursor;
+		if ( type !== 'OpenTag' && type !== 'CloseTag' ) {
 			continue;
 		}
-		const tagName = cursor.node.getChild( 'TagName' );
-		if ( ! tagName ) {
+		let name = '';
+		if ( cursor.firstChild() ) {
+			do {
+				if ( cursor.name === 'TagName' ) {
+					name = text.slice( cursor.from, cursor.to );
+				}
+			} while ( ! name && cursor.nextSibling() );
+			cursor.parent();
+		}
+		if ( ! name ) {
 			continue;
 		}
-		const name = read( tagName.from, tagName.to );
-		if ( cursor.name === 'OpenTag' ) {
+		if ( type === 'OpenTag' ) {
 			open.push( name );
 			continue;
 		}
 		// a closing tag also closes the standalone shortcodes opened after its opening tag
 		const index = open.lastIndexOf( name );
 		if ( index < 0 ) {
-			unmatched.push( { from: cursor.from, to: cursor.to } );
+			unmatched.push( { from, to } );
 		} else {
 			open.length = index;
 		}
@@ -199,8 +205,9 @@ const unmatchedMark = Decoration.mark( { class: 'cm-hesh-unmatchedTag' } );
 function unmatchedDecorations( state: EditorState ): DecorationSet {
 	const builder = new RangeSetBuilder< Decoration >();
 	const tree = syntaxTree( state );
-	for ( const { from, to } of unmatchedCloseTags( tree, ( a, b ) =>
-		state.doc.sliceString( a, b )
+	for ( const { from, to } of unmatchedCloseTags(
+		tree,
+		state.doc.toString()
 	) ) {
 		builder.add( from, to, unmatchedMark );
 	}
