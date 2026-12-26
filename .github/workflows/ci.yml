@@ -96,6 +96,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # bin/release.test.mjs releases to a local repository
+      - name: Install Subversion
+        run: command -v svn >/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q subversion)
       - run: npm run lint
       - run: npm test
       - run: npm run package

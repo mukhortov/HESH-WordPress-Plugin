@@ -126,7 +126,7 @@ scripts/release.sh
 ```
 
 - `scripts/release.sh github` or `scripts/release.sh wordpress` releases to only one place.
-- It checks the version numbers and changelog, builds the plugin, shows what it will publish and asks you to confirm.
+- It checks the version numbers and changelog, builds the plugin, checks that what it will publish has the same files as the build, shows it and asks you to confirm.
 - For WordPress.org it asks for your username and then your SVN password.
 - `--dry-run` shows what would be published without publishing; `--assets` also uploads changed banners, icons and screenshots; `--help` lists every option.
 - Needs Node.js, the [GitHub CLI](https://cli.github.com/) (logged in) for GitHub, and Subversion 1.10 or later for WordPress.org.
