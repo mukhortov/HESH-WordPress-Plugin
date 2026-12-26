@@ -641,6 +641,8 @@ test.describe( 'Classic editor Text tab', () => {
 		await fillLines( page, 200 );
 		await page.locator( `${ editor } .cm-line` ).first().click();
 		await page.keyboard.press( 'ControlOrMeta+End' );
+		// until WordPress pins its bars they are above the window, as if parked
+		await expect.poll( () => toolbarPosition( page ) ).toBe( 'fixed' );
 		// past the end of the editor WordPress parks its bars over the last lines
 		await page.mouse.move( 400, 400 );
 		const parked = () =>
