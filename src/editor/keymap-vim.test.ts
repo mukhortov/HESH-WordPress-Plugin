@@ -148,6 +148,29 @@ describe( 'Vim keys next to an emoji', () => {
 		);
 	} );
 
+	it( 'fills up short lines when a block is pasted over a selection', async () => {
+		const keys = '<C-v>jjlyjjj$vp';
+		const pasteOver = ( rows: string ) =>
+			press( `|ab\ncd\nef\n${ rows }`, keys );
+		expect( await pasteOver( 'wxyz\n1\n\nend' ) ).toBe(
+			'ab\ncd\nef\nwxy|ab\n1  cd\n   ef\nend'
+		);
+		// long enough lines keep their text
+		expect( await pasteOver( 'wxyz\n12345\n123\nend' ) ).toBe(
+			'ab\ncd\nef\nwxy|ab\n123cd45\n123ef\nend'
+		);
+		// one undo takes back the spaces too
+		type( 'u' );
+		expect( view!.state.doc.toString() ).toBe(
+			'ab\ncd\nef\nwxyz\n12345\n123\nend'
+		);
+		await pasteOver( 'wxyz\n1\n\nend' );
+		type( 'u' );
+		expect( view!.state.doc.toString() ).toBe(
+			'ab\ncd\nef\nwxyz\n1\n\nend'
+		);
+	} );
+
 	it( 'adds the lines that a block pasted over the last line needs', async () => {
 		expect( await press( '|a😀c\ndef\nxyz', '<C-v>jlyGlvp' ) ).toBe(
 			'a😀c\ndef\nx|a😀z\n de'

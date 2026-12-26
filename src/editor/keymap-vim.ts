@@ -194,19 +194,28 @@ Object.assign( CodeMirror.prototype, {
 	// Pasting a block over a selection passes the text itself, not its lines,
 	// with a selection as many lines high as the text has characters. Each line
 	// got one unit of it, and at the end of the post lost what it had. Lines the
-	// post doesn't have yet are added, as in a paste without a selection.
+	// post doesn't have yet are added, and short ones are filled up with spaces,
+	// as in a paste without a selection.
 	replaceSelections( this: CodeMirror, texts: string[] | string ) {
 		let lines = texts;
 		if ( typeof lines === 'string' ) {
 			lines = lines.split( '\n' );
 			const { line, ch } = this.listSelections()[ 0 ].anchor;
-			for ( const row of lines.splice( this.lineCount() - line ) ) {
+			lines.forEach( ( _, index ) => {
 				const last = this.lastLine();
-				this.replaceRange(
-					`\n${ ' '.repeat( ch ) }${ row }`,
-					new CodeMirror.Pos( last, this.getLine( last ).length )
+				const isNew = line + index > last;
+				const row = isNew ? last : line + index;
+				const { length } = this.getLine( row );
+				const indent = ' '.repeat(
+					Math.max( 0, isNew ? ch : ch - length )
 				);
-			}
+				if ( isNew || indent ) {
+					this.replaceRange(
+						( isNew ? '\n' : '' ) + indent,
+						new CodeMirror.Pos( row, length )
+					);
+				}
+			} );
 			this.setSelections(
 				lines.map( ( _, index ) => {
 					const start = new CodeMirror.Pos( line + index, ch );
