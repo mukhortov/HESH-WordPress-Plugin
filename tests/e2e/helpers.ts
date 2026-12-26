@@ -44,6 +44,23 @@ export async function saveSettings(
 	);
 }
 
+// Creates a draft through the REST API, from any admin screen with wp.apiFetch.
+export async function createPost(
+	page: Page,
+	content: string,
+	type: 'posts' | 'pages' = 'posts'
+): Promise< number > {
+	const post = await page.evaluate(
+		( [ path, data ] ) =>
+			wp.apiFetch< { id: number } >( { path, method: 'POST', data } ),
+		[
+			`/wp/v2/${ type }`,
+			{ title: 'Test', status: 'draft', content },
+		] as const
+	);
+	return post.id;
+}
+
 // accept "leave page?" prompts, the tests leave posts unsaved
 const accepting = new WeakSet< Page >();
 export function acceptDialogs( page: Page ) {

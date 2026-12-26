@@ -94,6 +94,12 @@ if ( isset( $_SERVER['HTTP_X_HESH_E2E_NO_SAVE'] ) ) {
 	);
 }
 
+// With an `X-Hesh-E2e-No-Visual` header, the user has "Disable the visual editor
+// when writing" ticked in their profile.
+if ( isset( $_SERVER['HTTP_X_HESH_E2E_NO_VISUAL'] ) ) {
+	add_filter( 'user_can_richedit', '__return_false' );
+}
+
 // Pages use the Classic editor, like with the Classic Editor plugin; posts use the block editor.
 add_filter(
 	'use_block_editor_for_post_type',

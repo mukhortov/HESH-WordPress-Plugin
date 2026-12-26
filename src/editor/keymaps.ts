@@ -21,10 +21,20 @@ export function loadKeyMap( id: KeyMapId ): Promise< Extension > {
 			).then( ( m ) => [
 				m.emacs(),
 				// Ctrl+S and Ctrl+R search on in the search field too, instead
-				// of saving the post or reloading the page
+				// of saving the post or reloading the page, even with no match
 				keymap.of( [
-					{ key: 'Ctrl-s', run: findNext, scope: 'search-panel' },
-					{ key: 'Ctrl-r', run: findPrevious, scope: 'search-panel' },
+					{
+						key: 'Ctrl-s',
+						run: findNext,
+						scope: 'search-panel',
+						preventDefault: true,
+					},
+					{
+						key: 'Ctrl-r',
+						run: findPrevious,
+						scope: 'search-panel',
+						preventDefault: true,
+					},
 				] ),
 			] );
 		case 'vscode':

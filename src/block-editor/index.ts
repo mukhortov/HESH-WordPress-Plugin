@@ -6,11 +6,7 @@ import domReady from '@wordpress/dom-ready';
 import { dispatch, select, subscribe } from '@wordpress/data';
 import { Annotation, Transaction } from '@codemirror/state';
 import { EditorView, ViewPlugin } from '@codemirror/view';
-import {
-	createEditor,
-	scheduleEnsureParsed,
-	type Editor,
-} from '../editor/editor';
+import { createEditor, type Editor } from '../editor/editor';
 import { minimalChange } from '../editor/diff';
 import {
 	rememberSelection,
@@ -27,9 +23,16 @@ import '../settings/settings.scss';
 interface EditorSelectors {
 	getCurrentPostType: () => string | null;
 	getCurrentPostId: () => number | string | null;
+	/** The post as last loaded or saved, an empty object if there is none. */
+	getCurrentPost: () => { id?: number | string };
 	getEditedPostContent: () => string;
+	getEditorSettings: () => { richEditingEnabled: boolean };
 	/** core/editor since WordPress 6.6 */
 	getEditorMode?: () => string;
+}
+
+interface NoticesSelectors {
+	getNotices: () => { status: string; type: string }[];
 }
 
 interface CoreSelectors {
@@ -60,6 +63,11 @@ const editorStore = () => select( 'core/editor' ) as unknown as EditorSelectors;
 
 function editorMode(): string {
 	const store = editorStore();
+	// With the visual editor disabled in the user's profile, WordPress shows the
+	// code editor whichever mode is stored, and no button to switch.
+	if ( ! store.getEditorSettings().richEditingEnabled ) {
+		return 'text';
+	}
 	if ( typeof store.getEditorMode === 'function' ) {
 		return store.getEditorMode();
 	}
@@ -99,7 +107,12 @@ interface Session {
 	cleanup: () => void;
 	/** The content CodeMirror and the store last agreed on. */
 	synced: string;
-	/** Edits object last seen, cheap to compare before serializing the post. */
+	/**
+	 * Saved post and edits objects last seen, cheap to compare before
+	 * serializing the post. Either can change without the other: a post without
+	 * edits has none before and after a newer version of it is loaded.
+	 */
+	saved: unknown;
 	edits: unknown;
 }
 
@@ -143,9 +156,15 @@ function pull(): void {
 	const edits = (
 		select( 'core' ) as unknown as CoreSelectors
 	 ).getEntityRecordEdits( 'postType', entity.type, entity.id );
-	if ( edits === session.edits ) {
+	const saved = editorStore().getCurrentPost();
+	// without an ID the post is gone (moved to the trash), not empty
+	if (
+		! saved.id ||
+		( saved === session.saved && edits === session.edits )
+	) {
 		return;
 	}
+	session.saved = saved;
 	session.edits = edits;
 	const content = editorStore().getEditedPostContent();
 	if ( content === session.synced ) {
@@ -154,11 +173,15 @@ function pull(): void {
 	session.synced = content;
 	const { view } = session.editor;
 	const current = view.state.doc.toString();
-	if ( content === current ) {
+	// Posts from the Classic editor have \r\n line ends, CodeMirror's document
+	// has \n. Compared as they are, a \r left at the end of the change would
+	// become a line of its own.
+	const text = content.replace( /\r\n?/g, '\n' );
+	if ( text === current ) {
 		return;
 	}
 	view.dispatch( {
-		changes: minimalChange( current, content ),
+		changes: minimalChange( current, text ),
 		annotations: [
 			fromStore.of( true ),
 			Transaction.addToHistory.of( false ),
@@ -253,9 +276,7 @@ function mountSettings(
 		.closest( '.editor-text-editor, .edit-post-text-editor' )
 		?.querySelector( toolbarSelector );
 	const slot = document.createElement( 'div' );
-	slot.className = toolbar
-		? 'hesh-toolbar-settings'
-		: 'hesh-floating-settings';
+	slot.className = toolbar ? 'hesh-toolbar-settings' : 'hesh-settings-row';
 	if ( toolbar ) {
 		toolbar.insertBefore( slot, toolbar.lastElementChild );
 	} else {
@@ -266,6 +287,21 @@ function mountSettings(
 		unmount();
 		slot.remove();
 	};
+}
+
+// Whether code view has opened since the page loaded.
+let opened = false;
+
+// A notice at the top of the page, such as WordPress's offer to restore a newer
+// version of the post. Opening the post shouldn't scroll away from it.
+function hasWarning(): boolean {
+	const store = select( 'core/notices' ) as unknown as
+		NoticesSelectors | undefined;
+	return !! store
+		?.getNotices()
+		.some(
+			( { status, type } ) => status === 'warning' && type !== 'snackbar'
+		);
 }
 
 async function start( textarea: HTMLTextAreaElement ): Promise< void > {
@@ -322,12 +358,6 @@ async function start( textarea: HTMLTextAreaElement ): Promise< void > {
 		textarea.classList.add( 'hesh-hidden' );
 		textarea.removeAttribute( 'dir' );
 		unmountSettings = mountSettings( textarea, container );
-		// createEditor ran ensureParsed before this node was in the page.
-		// Defer past the measure write phase — dispatch during Updating throws.
-		editor.view.requestMeasure( {
-			read() {},
-			write: () => scheduleEnsureParsed( editor.view, { refresh: true } ),
-		} );
 	} catch ( error ) {
 		// leave core's textarea as it was
 		unmountSettings();
@@ -346,6 +376,7 @@ async function start( textarea: HTMLTextAreaElement ): Promise< void > {
 		editor,
 		container,
 		synced: content,
+		saved: null,
 		edits: null,
 		cleanup() {
 			unsubscribeSettings();
@@ -355,7 +386,8 @@ async function start( textarea: HTMLTextAreaElement ): Promise< void > {
 		},
 	};
 	pull(); // anything typed into the textarea while CodeMirror loaded
-	restoreSelection( editor.view, postId );
+	restoreSelection( editor.view, postId, opened || ! hasWarning() );
+	opened = true;
 }
 
 function stop(): void {
@@ -364,8 +396,9 @@ function stop(): void {
 	}
 	const { editor, container, cleanup } = session;
 	session = null;
-	cleanup();
+	// first, it saves the scroll position, which the textarea coming back changes
 	editor.destroy();
+	cleanup();
 	container.remove();
 }
 

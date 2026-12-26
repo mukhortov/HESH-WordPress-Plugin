@@ -7,6 +7,9 @@ interface WordPressGlobal {
 		dispatch: (
 			store: string
 		) => Record< string, ( ...args: unknown[] ) => any >;
+		resolveSelect: (
+			store: string
+		) => Record< string, ( ...args: unknown[] ) => Promise< any > >;
 		subscribe: ( listener: () => void ) => () => void;
 	};
 	apiFetch: ( < T = unknown >( options: {
@@ -34,5 +37,7 @@ interface Window {
 	tinymce?: { get: ( id: string ) => { initialized?: boolean } | null };
 	switchEditors: { go: ( id: string, mode: 'tmce' | 'html' ) => void };
 	setUserSetting: ( name: string, value: string ) => void;
+	/** From autosave.js, on Classic editor screens. */
+	autosaveL10n: { blog_id: string };
 	getUserSetting: ( name: string ) => string | undefined;
 }

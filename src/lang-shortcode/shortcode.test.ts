@@ -33,13 +33,13 @@ function shortcodeNodes( text: string ): string[] {
 }
 
 // Highlight classes for each highlighted token, as `class: text` lines.
-function highlights( text: string ): string[] {
+function highlights(
+	text: string,
+	tree = mixedParser.parse( text )
+): string[] {
 	const tokens: string[] = [];
-	highlightTree(
-		mixedParser.parse( text ),
-		classHighlighter,
-		( from, to, classes ) =>
-			tokens.push( `${ classes }: ${ text.slice( from, to ) }` )
+	highlightTree( tree, classHighlighter, ( from, to, classes ) =>
+		tokens.push( `${ classes }: ${ text.slice( from, to ) }` )
 	);
 	return tokens;
 }
@@ -393,6 +393,40 @@ describe( 'incremental parsing', () => {
 						`${ JSON.stringify( insert ) } at ${ pos }`
 					);
 				}
+			}
+		}
+		expect( mismatches ).toEqual( [] );
+	} );
+
+	// parseMixed dropped the HTML of most of the post after an edit (#123)
+	it( 'keeps all the HTML highlighted after edits', () => {
+		const block =
+			'<h2>Title</h2>\n<p class="a">Some <a href="#">text</a></p>\n<ul>\n<li>one</li>\n</ul>\n';
+		let text =
+			block.repeat( 40 ) + '[gallery ids="1"]\n' + block.repeat( 40 );
+		let tree = mixedParser.parse( text );
+		let fragments = TreeFragment.addTree( tree );
+		const mismatches: string[] = [];
+		const inserts = [ 'x', '\n', '<b>', '[caption]', '"' ];
+		for ( let i = 0; i < 50; i++ ) {
+			const pos = ( i * 1009 ) % text.length;
+			const insert = inserts[ i % inserts.length ];
+			text = text.slice( 0, pos ) + insert + text.slice( pos );
+			fragments = TreeFragment.applyChanges( fragments, [
+				{
+					fromA: pos,
+					toA: pos,
+					fromB: pos,
+					toB: pos + insert.length,
+				},
+			] );
+			tree = mixedParser.parse( text, fragments );
+			fragments = TreeFragment.addTree( tree, fragments );
+			if (
+				highlights( text, tree ).join( '\n' ) !==
+				highlights( text ).join( '\n' )
+			) {
+				mismatches.push( `${ JSON.stringify( insert ) } at ${ pos }` );
 			}
 		}
 		expect( mismatches ).toEqual( [] );

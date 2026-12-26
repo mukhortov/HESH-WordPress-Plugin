@@ -41,9 +41,10 @@ body.wp-admin {
 	margin-right: 8px;
 }
 
-.hesh-floating-settings {
-	position: absolute;
-	top: 4px;
-	right: 4px;
-	z-index: 1;
+// Above the code, for users who disabled the visual editor: WordPress shows
+// them no "Editing code" bar.
+.hesh-settings-row {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: 4px;
 }

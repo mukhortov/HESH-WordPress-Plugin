@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
 	codeMirror,
 	codeMirrorText,
+	createPost,
 	editedContent,
 	getState,
 	openBlockEditor,
@@ -12,6 +13,13 @@ import {
 } from './helpers';
 
 const editor = '.hesh-block-editor';
+
+const undoButton = ( page: Page ) =>
+	page
+		.locator(
+			'.editor-history__undo, .edit-post-header-toolbar__undo, button[aria-label="Undo"]'
+		)
+		.first();
 
 test.describe( 'block editor Code Editor', () => {
 	test.beforeEach( async ( { page } ) => {
@@ -102,15 +110,80 @@ test.describe( 'block editor Code Editor', () => {
 		await setPostContent( page, '<p>two</p>' );
 		await expect( codeMirror( page, editor ) ).toHaveText( '<p>two</p>' );
 
-		// the toolbar undo button
-		await page
-			.locator(
-				'.editor-history__undo, .edit-post-header-toolbar__undo, button[aria-label="Undo"]'
-			)
-			.first()
-			.click();
+		await undoButton( page ).click();
 		await expect.poll( () => editedContent( page ) ).toBe( '<p>one</p>' );
 		await expect( codeMirror( page, editor ) ).toHaveText( '<p>one</p>' );
+	} );
+
+	// posts from the Classic editor have \r\n line ends
+	test( 'undo in the toolbar adds no lines to a post with Windows line ends', async ( {
+		page,
+	} ) => {
+		const id = await createPost(
+			page,
+			'<p>one</p>\r\n<p>two</p>\r\n<p>three</p>'
+		);
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await setEditorMode( page, 'text' );
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+Home' );
+		await page.keyboard.type( 'X' );
+		await expect
+			.poll( () => editedContent( page ) )
+			.toBe( 'X<p>one</p>\n<p>two</p>\n<p>three</p>' );
+
+		await undoButton( page ).click();
+		await expect
+			.poll( () => codeMirrorText( page, editor ) )
+			.toBe( '<p>one</p>\n<p>two</p>\n<p>three</p>' );
+
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+Home' );
+		await page.keyboard.type( 'Y' );
+		await expect
+			.poll( () => editedContent( page ) )
+			.toBe( 'Y<p>one</p>\n<p>two</p>\n<p>three</p>' );
+	} );
+
+	test( 'brings in a newer version of a post without edits', async ( {
+		page,
+	} ) => {
+		const id = await createPost( page, '<p>old</p>' );
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await setEditorMode( page, 'text' );
+		await expect( codeMirror( page, editor ) ).toHaveText( '<p>old</p>' );
+
+		// changed somewhere else, then loaded again by another plugin
+		await page.evaluate( async ( postId ) => {
+			await wp.apiFetch( {
+				path: `/wp/v2/posts/${ postId }`,
+				method: 'POST',
+				data: { content: '<p>new</p>' },
+			} );
+			const args = [ 'postType', 'post', postId ];
+			wp.data
+				.dispatch( 'core' )
+				.invalidateResolution( 'getEntityRecord', args );
+			await wp.data.resolveSelect( 'core' ).getEntityRecord( ...args );
+		}, id );
+		await expect( codeMirror( page, editor ) ).toHaveText( '<p>new</p>' );
+		// showing it is not an edit
+		expect(
+			await page.evaluate( () =>
+				wp.data.select( 'core/editor' ).isEditedPostDirty()
+			)
+		).toBe( false );
+
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+End' );
+		await page.keyboard.type( 'X' );
+		await expect.poll( () => editedContent( page ) ).toBe( '<p>new</p>X' );
 	} );
 
 	test( 'keeps undo inside CodeMirror', async ( { page } ) => {
@@ -386,6 +459,39 @@ test.describe( 'block editor Code Editor', () => {
 		);
 	} );
 
+	test( 'starts for a user who disabled the visual editor in their profile', async ( {
+		page,
+	} ) => {
+		const id = await createPost( page, '<p>Hi [gallery ids="1,2"]</p>' );
+		await page.setExtraHTTPHeaders( { 'X-Hesh-E2e-No-Visual': '1' } );
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		// WordPress still counts the visual editor as the one that is open
+		await expect( codeMirror( page, editor ) ).toBeVisible();
+		await expect(
+			page.locator( 'textarea.editor-post-text-editor' )
+		).toBeHidden();
+		await expect(
+			page.locator( `${ editor } .hesh-settings-row button` ).first()
+		).toBeVisible();
+
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+End' );
+		await page.keyboard.type( 'typed' );
+		expect( await editedContent( page ) ).toContain( 'typed' );
+		await page.keyboard.press( 'ControlOrMeta+s' );
+		await expect
+			.poll( () =>
+				page.evaluate(
+					() => ! wp.data.select( 'core/editor' ).isEditedPostDirty()
+				)
+			)
+			.toBe( true );
+		await page.setExtraHTTPHeaders( {} );
+	} );
+
 	test( 'redoes with Ctrl+Shift+Z on Windows', async ( { page } ) => {
 		// CodeMirror reads the platform when it loads
 		await page.addInitScript( () => {
@@ -539,6 +645,89 @@ test.describe( 'block editor Code Editor', () => {
 		expect( ( await panel.boundingBox() )!.y ).toBeGreaterThanOrEqual(
 			( await toolbarBottom() ) - 1
 		);
+	} );
+
+	test( 'keeps the code where it was when code view opens again', async ( {
+		page,
+	} ) => {
+		// lines of many lengths, some of which wrap elsewhere without line numbers
+		await page.setViewportSize( { width: 390, height: 800 } );
+		const id = await createPost(
+			page,
+			Array.from(
+				{ length: 150 },
+				( _, line ) =>
+					`<p>row ${ line }${ ' some words'.repeat(
+						( line * 7 ) % 40
+					) }</p>`
+			).join( '\n' )
+		);
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await setEditorMode( page, 'text' );
+		await codeMirror( page, editor ).click();
+		await page.keyboard.press( 'ControlOrMeta+End' );
+		await page.waitForTimeout( 500 );
+		const line = page.locator( `${ editor } .cm-activeLine` );
+		const lineTop = async () => ( await line.boundingBox() )!.y;
+		const before = await lineTop();
+		for ( let i = 0; i < 4; i++ ) {
+			await setEditorMode( page, 'visual' );
+			await expect( page.locator( editor ) ).toHaveCount( 0 );
+			await setEditorMode( page, 'text' );
+			await expect( line ).toBeInViewport();
+			await page.waitForTimeout( 700 );
+			expect( Math.abs( ( await lineTop() ) - before ) ).toBeLessThan(
+				3
+			);
+		}
+	} );
+
+	test( 'opens at the top when WordPress offers a newer autosave', async ( {
+		page,
+	} ) => {
+		const id = await createPost(
+			page,
+			Array.from(
+				{ length: 200 },
+				( _, line ) => `<p>row ${ line }</p>`
+			).join( '\n' )
+		);
+		await page.evaluate( async ( postId ) => {
+			const path = `/wp/v2/posts/${ postId }`;
+			await wp.apiFetch( {
+				path,
+				method: 'POST',
+				data: { status: 'publish' },
+			} );
+			await wp.apiFetch( {
+				path: `${ path }/autosaves`,
+				method: 'POST',
+				data: { title: 'Test', content: '<p>newer</p>', excerpt: '' },
+			} );
+			localStorage.setItem(
+				`hesh-selection-${ postId }`,
+				JSON.stringify( {
+					anchor: 2000,
+					head: 2000,
+					top: 1900,
+					offset: 60,
+				} )
+			);
+		}, id );
+		await page.setExtraHTTPHeaders( { 'X-Hesh-E2e-No-Visual': '1' } );
+		await openBlockEditor(
+			page,
+			`/wp-admin/post.php?post=${ id }&action=edit`
+		);
+		await expect( codeMirror( page, editor ) ).toBeVisible();
+		await page.waitForTimeout( 1000 );
+		await expect(
+			page.locator( 'a, button', { hasText: 'View the autosave' } )
+		).toBeInViewport();
+		await page.setExtraHTTPHeaders( {} );
 	} );
 
 	test( 'keeps the settings panel on screen at phone width', async ( {
