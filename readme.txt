@@ -1,11 +1,10 @@
 === HTML Editor Syntax Highlighter ===
 Contributors: nixdns, arniebradfo, rraub, collinprice
-Donate link: https://www.paypal.me/mukhortov/5
 Tags: syntax highlighter, codemirror, text editor, code highlighter, code coloring
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.0.3
+Stable tag: 3.0.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -124,6 +123,14 @@ Current versions of Chrome, Edge, Firefox and Safari. Internet Explorer is not s
 
 
 == Changelog ==
+
+= 3.0.4 =
+* Fixed: a _Replace all_ or _Undo_ could be missing from the saved post when the code had invisible characters in it, like a zero width space.
+* Fixed: colours could disappear while you edit, and some lines of very long posts had none. Typing in long posts is also faster.
+* Fixed: in the block editor, _Undo_ in the toolbar added blank lines to some posts, and typing could overwrite a newer version of the post.
+* Fixed: in the block editor, code wasn't highlighted for users who disabled the visual editor in their profile.
+* Fixed: in the Classic editor, `Ctrl+S` / `Cmd+S` did nothing when the _Publish_ box was collapsed, and opened the browser's save dialog from the search panel.
+* Fixed: the code moved by several lines after each save, and WordPress's offer to restore a newer version of the post could be scrolled out of view.
 
 = 3.0.3 =
 * The Theme & Plugin file editors use the theme you chose in the plugin's settings again. They are still WordPress's own code editor, and follow the _Syntax Highlighting_ option of your profile. Choose the _Default_ theme for WordPress's own colours.
@@ -402,6 +409,9 @@ Initial release.
 5. In the block editor, open the Code Editor from the Options menu, or press Ctrl+Shift+Alt+M (Cmd+Shift+Option+M on a Mac). Blocks in the visual editor are not highlighted.
 
 == Upgrade Notice ==
+
+= 3.0.4 =
+Fixes edits that could be missing from the saved post, colours that disappeared while editing, Ctrl+S and the scroll position after saving.
 
 = 3.0.3 =
 Brings the plugin's themes back to the Theme & Plugin file editors.
